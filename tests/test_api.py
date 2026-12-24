@@ -36,7 +36,7 @@ async def client():
 
 
 async def test_full_cycle(client):
-    r = await client.get("/create?subject=vasya&meta=hello")
+    r = await client.get("/create?subject=vasya&meta=hello", headers=HEADERS)
     assert r.status == 200
     data = await r.json()
     sid = data["X-Session"]
