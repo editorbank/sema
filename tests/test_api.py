@@ -1,7 +1,7 @@
 """Интеграционные тесты API (требуют aiohttp и pytest-asyncio)."""
 from __future__ import annotations
 
-import os, sys
+import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
@@ -126,3 +126,51 @@ async def test_verify_cookie_and_header_keeps_sid():
         assert r.status == 401
         assert r.cookies["X-Session"].value == ""
         assert "Max-Age=0" in r.headers["Set-Cookie"]
+
+
+@pytest.mark.parametrize("body", [
+    {"subject": 123},
+    {"subject": None},
+    {"subject": ["vasya"]},
+    {"subject": "vasya", "meta": 123},
+    {"subject": "vasya", "meta": None},
+    {"subject": "vasya", "meta": {"a": 1}},
+])
+async def test_create_non_string_subject_or_meta_is_400(body):
+    cfg = load_config({
+        "SEMA_API_KEY": KEY,
+        "SEMA_CREATE_METHOD": "POST",
+        "SEMA_CREATE_INPUT": "body_json",
+        "SEMA_CREATE_OUTPUT": "body_json",
+    })
+    async with TestClient(TestServer(make_app(cfg))) as client:
+        r = await client.post(
+            "/create",
+            headers={**HEADERS, "Content-Type": "application/json"},
+            data=json.dumps(body),
+        )
+        assert r.status == 400
+        assert await r.json() == {"error": "bad_request"}
+
+
+async def test_create_absent_meta_is_empty_string():
+    cfg = load_config({
+        "SEMA_API_KEY": KEY,
+        "SEMA_CREATE_METHOD": "POST",
+        "SEMA_CREATE_INPUT": "body_json",
+        "SEMA_CREATE_OUTPUT": "body_json",
+        "SEMA_VERIFY_INPUT": "header",
+        "SEMA_VERIFY_OUTPUT": "body_json",
+    })
+    async with TestClient(TestServer(make_app(cfg))) as client:
+        r = await client.post(
+            "/create",
+            headers={**HEADERS, "Content-Type": "application/json"},
+            data=json.dumps({"subject": "vasya"}),
+        )
+        assert r.status == 200
+        sid = (await r.json())["X-Session"]
+
+        r = await client.get("/verify", headers={**HEADERS, "X-Session": sid})
+        assert r.status == 200
+        assert await r.json() == {"subject": "vasya", "meta": ""}

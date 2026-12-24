@@ -80,8 +80,8 @@
 
 ### create
 
-- `subject` обязателен, непустой (значение только из пробелов считается пустым), имя поля — `SEMA_SUBJECT_NAME`, длина ≤ `SEMA_SUBJECT_MAX_LEN`.
-- `meta` — имя поля `SEMA_META_NAME`, необязательна, длина ≤ `SEMA_META_MAX_LEN`; сохраняется и отдаётся как есть (SeMa её не разбирает).
+- `subject` обязателен, строка, непустой (значение только из пробелов считается пустым), имя поля — `SEMA_SUBJECT_NAME`, длина ≤ `SEMA_SUBJECT_MAX_LEN`.
+- `meta` — имя поля `SEMA_META_NAME`, необязательна, строка (при отсутствии — `""`), длина ≤ `SEMA_META_MAX_LEN`; сохраняется и отдаётся как есть (SeMa её не разбирает). Нестроковые `subject`/`meta` (включая `null` в JSON) — `400`, без приведения к пустой строке.
 - `sid` генерируется как `secrets.token_urlsafe(32)` (43 символа, 256 бит энтропии); при коллизии — повторная генерация. `sid` никогда не усекается под `SEMA_SID_MAX_LEN`: значение меньше 43 отвергается при старте (`ConfigError`, см. раздел 4).
 - При `OUTPUT=body_json`: ответ `200 {"<SEMA_SID_NAME>": "<значение_sid>", "expires_in": <эффективный ttl, сек>}`.
 - При `OUTPUT=cookie`: заголовок `Set-Cookie: <sid>=<значение_sid>; Max-Age=<expires_in>; HttpOnly; SameSite=Lax; Path=/` (флаг `Secure` включается переменной `SEMA_COOKIE_SECURE`; `Domain` не задаётся — cookie host-only).

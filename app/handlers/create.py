@@ -8,10 +8,6 @@ from aiohttp import web
 from ..handlers.common import error_response, read_body_json, require_api_key, source_value
 
 
-def _clean(s: object) -> str:
-    return s if isinstance(s, str) else ""
-
-
 async def handle(request: web.Request) -> web.Response:
     err = require_api_key(request)
     if err is not None:
@@ -31,8 +27,13 @@ async def handle(request: web.Request) -> web.Response:
     subject_raw = source_value(source, request, body, cfg.subject_name)
     meta_raw = source_value(source, request, body, cfg.meta_name)
 
-    subject = _clean(subject_raw)
-    meta = _clean(meta_raw)
+    if body is not None and cfg.meta_name in body and body[cfg.meta_name] is None:
+        return error_response(400, "bad_request")
+    if not isinstance(subject_raw, str) or (meta_raw is not None and not isinstance(meta_raw, str)):
+        return error_response(400, "bad_request")
+
+    subject = subject_raw
+    meta = "" if meta_raw is None else meta_raw
 
     if subject.strip() == "":
         return error_response(400, "bad_request")
