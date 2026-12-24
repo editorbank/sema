@@ -32,7 +32,7 @@ async def client():
     client = TestClient(server)
     await client.start_server()
     yield client
-    await server.close()
+    await client.close()
 
 
 async def test_full_cycle(client):
