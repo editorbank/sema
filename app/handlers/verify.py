@@ -4,7 +4,7 @@ from app.metrics import inc, observe
 
 SID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
-def _read_sid(request, cfg):
+async def _read_sid(request, cfg):
     src = cfg.verify_input; name = cfg.sid_name
     if src == "cookie":
         return request.cookies.get(name, ""), 0
@@ -14,7 +14,7 @@ def _read_sid(request, cfg):
         return request.query.get(name, ""), 0
     if src == "body_json":
         try:
-            body = json.loads(await request.text()) if request.body else {}
+            body = json.loads(await request.text())
         except (json.JSONDecodeError, UnicodeDecodeError):
             return "", 400
         if not isinstance(body, dict):
@@ -29,7 +29,7 @@ async def handle(request):
         inc("sema_requests_total", {"code": "401", "kind": "verify"})
         return web.json_response({"error": "unauthorized"}, status=401)
 
-    sid, err = _read_sid(request, cfg)
+    sid, err = await _read_sid(request, cfg)
     if err:
         return web.json_response({"error": "bad_request"}, status=400)
     if not sid:

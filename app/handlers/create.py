@@ -2,6 +2,25 @@ import json, secrets, time
 from aiohttp import web
 from app.metrics import inc, observe
 
+async def _read_params(request, cfg):
+    src = cfg.create_input
+    sub = cfg.subject_name; meta = cfg.meta_name
+    if src == "cookie":
+        return request.cookies.get(sub, ""), request.cookies.get(meta, "")
+    if src == "header":
+        return request.headers.get(sub, ""), request.headers.get(meta, "")
+    if src == "query_string":
+        return request.query.get(sub, ""), request.query.get(meta, "")
+    if src == "body_json":
+        try:
+            body = json.loads(await request.text())
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None, None
+        if not isinstance(body, dict):
+            return None, None
+        return body.get(sub, ""), body.get(meta, "")
+    return None, None
+
 async def handle(request):
     cfg = request.app["config"]; store = request.app["storage"]
     t0 = time.monotonic()
@@ -9,23 +28,8 @@ async def handle(request):
         inc("sema_requests_total", {"code": "401", "kind": "create"})
         return web.json_response({"error": "unauthorized"}, status=401)
 
-    name_sub = cfg.subject_name; name_meta = cfg.meta_name
-    src = cfg.create_input
-    if src == "cookie":
-        subject = request.cookies.get(name_sub, ""); meta = request.cookies.get(name_meta, "")
-    elif src == "header":
-        subject = request.headers.get(name_sub, ""); meta = request.headers.get(name_meta, "")
-    elif src == "query_string":
-        subject = request.query.get(name_sub, ""); meta = request.query.get(name_meta, "")
-    elif src == "body_json":
-        try:
-            body = json.loads(await request.text()) if request.body else {}
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return web.json_response({"error": "bad_request"}, status=400)
-        if not isinstance(body, dict):
-            return web.json_response({"error": "bad_request"}, status=400)
-        subject = body.get(name_sub, ""); meta = body.get(name_meta, "")
-    else:
+    subject, meta = await _read_params(request, cfg)
+    if subject is None:
         return web.json_response({"error": "bad_request"}, status=400)
 
     if not subject or subject.strip() == "" or len(subject) > cfg.subject_max_len:
