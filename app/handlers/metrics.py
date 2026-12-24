@@ -12,7 +12,6 @@ async def handle(request: web.Request) -> web.Response:
     text = request.app["metrics"].render(active)
     return web.Response(
         text=text,
-        content_type="text/plain",
+        content_type="text/plain; version=0.0.4",
         charset="utf-8",
-        headers={"Prometheus-Text": "0.0.4"},
     )
