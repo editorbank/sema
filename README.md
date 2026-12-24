@@ -1,0 +1,1 @@
+# SeMa — Session Manager\n\nСм. ТЗ v0.2. Запуск: `python -m app.main`.
