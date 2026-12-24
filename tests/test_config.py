@@ -61,3 +61,13 @@ def test_bad_method_is_config_error():
 def test_empty_method_unregisters_route():
     cfg = load_config(base_env(SEMA_CREATE_METHOD=""))
     assert cfg.method["create"] is None
+
+
+def test_sid_max_len_below_43_is_config_error():
+    with pytest.raises(ConfigError):
+        load_config(base_env(SEMA_SID_MAX_LEN="42"))
+
+
+def test_sid_max_len_43_is_allowed():
+    cfg = load_config(base_env(SEMA_SID_MAX_LEN="43"))
+    assert cfg.sid_max_len == 43

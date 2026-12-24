@@ -82,7 +82,7 @@
 
 - `subject` обязателен, непустой (значение только из пробелов считается пустым), имя поля — `SEMA_SUBJECT_NAME`, длина ≤ `SEMA_SUBJECT_MAX_LEN`.
 - `meta` — имя поля `SEMA_META_NAME`, необязательна, длина ≤ `SEMA_META_MAX_LEN`; сохраняется и отдаётся как есть (SeMa её не разбирает).
-- `sid` генерируется как `secrets.token_urlsafe(32)` (43 символа, укладывается в `SEMA_SID_MAX_LEN` по умолчанию); при коллизии — повторная генерация.
+- `sid` генерируется как `secrets.token_urlsafe(32)` (43 символа, 256 бит энтропии); при коллизии — повторная генерация. `sid` никогда не усекается под `SEMA_SID_MAX_LEN`: значение меньше 43 отвергается при старте (`ConfigError`, см. раздел 4).
 - При `OUTPUT=body_json`: ответ `200 {"<SEMA_SID_NAME>": "<значение_sid>", "expires_in": <эффективный ttl, сек>}`.
 - При `OUTPUT=cookie`: заголовок `Set-Cookie: <sid>=<значение_sid>; Max-Age=<expires_in>; HttpOnly; SameSite=Lax; Path=/` (флаг `Secure` включается переменной `SEMA_COOKIE_SECURE`; `Domain` не задаётся — cookie host-only).
 - При `OUTPUT=header`: `sid` передаётся в заголовке `SEMA_SID_NAME: <sid>`; `expires_in` не возвращается.
@@ -149,7 +149,7 @@
 | `SEMA_META_NAME` | `meta` | Имя поля с метаинформацией пользователя |
 | `SEMA_METRICS_PATH` | `/metrics` | Путь метрик Prometheus; пусто — маршрут и учёт метрик отключены |
 | `SEMA_PORT` | `8080` | Порт прослушивания; больше `0` |
-| `SEMA_SID_MAX_LEN` | `64` | Лимит длины идентификатора сессии в символах Unicode; больше `0` |
+| `SEMA_SID_MAX_LEN` | `64` | Лимит длины идентификатора сессии в символах Unicode; не менее `43` (длина генерируемого `sid`, усечение не допускается) |
 | `SEMA_SID_NAME` | `X-Session` | Имя заголовка/поля с идентификатором сессии |
 | `SEMA_SUBJECT_MAX_LEN` | `256` | Лимит длины subject; больше `0` |
 | `SEMA_SUBJECT_NAME` | `subject` | Имя поля с логином пользователя |
@@ -163,7 +163,7 @@
 **Валидация при старте:**
 
 - логические значения — `1/true/yes/on` и `0/false/no/off` без учёта регистра; любое другое значение — `ConfigError`;
-- числовые переменные — только десятичные целые; нулевые и отрицательные TTL (`SEMA_TTL_DEFAULT`), `SEMA_MEMORY_SIZE` ≤ 0, `SEMA_PORT` ≤ 0, `SEMA_TTL_LIMIT` < 0, `SEMA_SID_MAX_LEN` ≤ 0 — `ConfigError`;
+- числовые переменные — только десятичные целые; нулевые и отрицательные TTL (`SEMA_TTL_DEFAULT`), `SEMA_MEMORY_SIZE` ≤ 0, `SEMA_PORT` ≤ 0, `SEMA_TTL_LIMIT` < 0, `SEMA_SID_MAX_LEN` < 43 — `ConfigError` (при `SEMA_SID_MAX_LEN < 43` сгенерированный `sid` длиной 43 символа не усекается во избежание потери энтропии);
 - `SEMA_API_KEY` короче 32 символов — `ConfigError`;
 - `SEMA_SUBJECT_NAME`, `SEMA_META_NAME` и `SEMA_SID_NAME` обязаны быть непустыми, различны и не совпадать с `X-Api-Key`, `X-Remote-User`, `X-Session-Meta`, `expires_in`, `session` — иначе `ConfigError`;
 - непустой путь обязан начинаться с `/`; одинаковые пути активных маршрутов — `ConfigError`;

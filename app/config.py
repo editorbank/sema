@@ -188,8 +188,11 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         raise ConfigError("SEMA_SUBJECT_MAX_LEN: значение обязано быть больше 0")
     if meta_max_len <= 0:
         raise ConfigError("SEMA_META_MAX_LEN: значение обязано быть больше 0")
-    if sid_max_len <= 0:
-        raise ConfigError("SEMA_SID_MAX_LEN: значение обязано быть больше 0")
+    if sid_max_len < 43:
+        raise ConfigError(
+            "SEMA_SID_MAX_LEN: значение обязано быть не менее 43 (длина secrets.token_urlsafe(32)); "
+            "усечение sid не допускается"
+        )
     if memory_size <= 0:
         raise ConfigError("SEMA_MEMORY_SIZE: значение обязано быть больше 0")
     if port <= 0:
