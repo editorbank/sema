@@ -11,9 +11,8 @@ ps -aF | grep -E '\sapp.main' | awk '{print $2}'|xargs -r kill || true
 
 curl -f http://127.0.0.1:8080/health -s  || { python -m app.main & sleep 1; }
 
-
 curl -fD- -b cookies.tmp -c cookies.tmp  -H "X-Api-Key: $SEMA_API_KEY" -H "subject: vasya" -H "meta: hello" http://127.0.0.1:8080/create
-exit 
+
 curl -fD- -b cookies.tmp -c cookies.tmp  -H "X-Api-Key: $SEMA_API_KEY" http://127.0.0.1:8080/verify
 
 curl -fD- -b cookies.tmp -c cookies.tmp  -H "X-Api-Key: $SEMA_API_KEY" http://127.0.0.1:8080/verify

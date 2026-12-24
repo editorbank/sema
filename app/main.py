@@ -6,24 +6,18 @@ from app.handlers import create, verify, forget, health, metrics as metrics_hand
 
 log = logging.getLogger("sema")
 
-def _json_error_middleware(app):
-    """ФАБРИКА middleware. aiohttp вызывает каждый элемент middlewares=[...] как
-    m(app, handler) и ожидает корутину middleware(request). Передача внутренней
-    корутины напрямую ломала сигнатуру -> TypeError 'takes 1 positional argument
-    but 2 were given' -> 500 на КАЖДОМ запросе, включая /health."""
-    @web.middleware
-    async def middleware(request, handler):
-        try:
-            return await handler(request)
-        except web.HTTPException as ex:
-            mapping = {400: "bad_request", 401: "unauthorized",
-                       404: "not_found", 405: "method_not_allowed",
-                       500: "internal"}
-            if ex.status in mapping:
-                return web.json_response({"error": mapping[ex.status]}, status=ex.status,
-                                         content_type="application/json")
-            raise
-    return middleware
+@web.middleware
+async def _json_error_middleware(request, handler):
+    try:
+        return await handler(request)
+    except web.HTTPException as ex:
+        mapping = {400: "bad_request", 401: "unauthorized",
+                   404: "not_found", 405: "method_not_allowed",
+                   500: "internal"}
+        if ex.status in mapping:
+            return web.json_response({"error": mapping[ex.status]}, status=ex.status,
+                                     content_type="application/json")
+        raise
 
 def _route(app, path, method, handler):
     if not path:
@@ -33,7 +27,7 @@ def _route(app, path, method, handler):
 def build_app(cfg):
     """Единственная точка сборки. app["storage"] кладётся ДО start —
     и для run(), и для тестов; забыть storage в фикстуре невозможно структурно."""
-    app = web.Application(middlewares=[_json_error_middleware], logger=log)   # ФАБРИКА, не вызов
+    app = web.Application(middlewares=[_json_error_middleware], logger=log)
     app["config"] = cfg
     app["storage"] = MemoryStorage(cfg.memory_size)
     _route(app, cfg.create_path, cfg.create_method, create.handle)
