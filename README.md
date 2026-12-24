@@ -32,3 +32,9 @@ python tools/load_verify.py http://localhost:8080/verify $KEY <sid> 50 30
 
 Песочница блокирует файлы `.sh` по MIME-типу. В архиве лежит `deploy/run.txt` —
 переименуйте в `deploy/run.sh` и сделайте исполняемым (`chmod +x deploy/run.sh`).
+
+## Если порт занят (OSError 98)
+
+```sh
+pkill -f 'python -m app.main'   # прибить зависший процесс с прошлого запуска
+```

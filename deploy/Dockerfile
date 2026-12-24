@@ -1,6 +1,9 @@
 FROM registry.astralinux.ru/astra/ubi18:1.8.6
 
-ENV PYTHONDONTWRITEBYTECODE=1         PYTHONUNBUFFERED=1         TMPDIR=/tmp         HOME=/tmp
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    TMPDIR=/tmp \
+    HOME=/tmp
 
 WORKDIR /app
 COPY sema /app/sema

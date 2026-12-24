@@ -32,6 +32,7 @@ class DummyStorage:
         self.d.pop(sid, None)
 
 def make_cfg(**kw):
+    """Те же имена полей, что в app.config.Config — иначе AttributeError -> 500."""
     base = dict(
         api_key=KEY, cookie_secure=False,
         create_input="header", create_method="GET", create_output="cookie",
@@ -48,9 +49,12 @@ def make_cfg(**kw):
     return type("C", (), base)()
 
 class Base(AioHTTPTestCase):
+    def setUp(self):
+        super().setUp()
+        self.store = DummyStorage()
+
     async def get_application(self):
         self.cfg = make_cfg()
-        self.store = DummyStorage()
         app = web.Application()
         app["config"] = self.cfg
         app["storage"] = self.store

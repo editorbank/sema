@@ -1,5 +1,4 @@
 import os, re, sys, logging, dataclasses
-from typing import Optional
 
 log = logging.getLogger("sema")
 
@@ -59,16 +58,6 @@ class Config:
     verify_method: str
     verify_output: str
     verify_path: str
-
-    @property
-    def routes(self):
-        return {
-            self.create_path:  (self.create_method,  "create"),
-            self.verify_path:  (self.verify_method,  "verify"),
-            self.forget_path:  (self.forget_method,  "forget"),
-            self.health_path:  ("GET",               "health"),
-            self.metrics_path: ("GET",               "metrics"),
-        }
 
 def load_config():
     errors = []

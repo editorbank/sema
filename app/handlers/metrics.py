@@ -1,4 +1,3 @@
-import time
 from aiohttp import web
 from app.metrics import render
 
