@@ -13,7 +13,6 @@ from .handlers import create, forget, health, verify
 from .handlers import metrics as metrics_view
 from .storage.memory import MemoryStorage
 
-KIND_BY_PATH: dict[str, str] = {}
 HANDLERS = {"create": create.handle, "verify": verify.handle, "forget": forget.handle}
 LATENCY_KINDS = {"create", "verify", "forget", "health"}
 
@@ -22,7 +21,7 @@ LATENCY_KINDS = {"create", "verify", "forget", "health"}
 async def envelope(request: web.Request, handler):
     """Подсчёт метрик, латентность и единые JSON-тела ошибок."""
     started = time.monotonic()
-    kind = KIND_BY_PATH.get(request.path, "other")
+    kind = request.app["kind_by_path"].get(request.path, "other")
     try:
         resp = await handler(request)
     except web.HTTPNotFound:
@@ -55,19 +54,20 @@ def make_app(cfg: Config) -> web.Application:
     app["metrics"] = metrics_mod.Metrics(enabled=cfg.metrics_path is not None)
     app["clock"] = time.monotonic
 
-    KIND_BY_PATH.clear()
+    kind_by_path: dict[str, str] = {}
+    app["kind_by_path"] = kind_by_path
     for kind in ("create", "verify", "forget"):
         path, method = cfg.path[kind], cfg.method[kind]
         if path is None or method is None:
             continue
         app.router.add_route(method, path, HANDLERS[kind])
-        KIND_BY_PATH[path] = kind
+        kind_by_path[path] = kind
     if cfg.health_path:
         app.router.add_get(cfg.health_path, health.handle)
-        KIND_BY_PATH[cfg.health_path] = "health"
+        kind_by_path[cfg.health_path] = "health"
     if cfg.metrics_path:
         app.router.add_get(cfg.metrics_path, metrics_view.handle)
-        KIND_BY_PATH[cfg.metrics_path] = "metrics"
+        kind_by_path[cfg.metrics_path] = "metrics"
     return app
 
 
