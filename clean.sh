@@ -1,10 +1,4 @@
 cd $(dirname $0)
-rm -rf \
-  ./.venv \
-  ./__pycache__/ \
-  ./.pytest_cache/
 
-find . -name '*.tmp' -type f -delete
-find . -name '*.log' -type f -delete
-find . -name '*.pyc' -type f -delete
-find . -name __pycache__ -type d -delete
+find . -type d \( -name "__pycache__" -o -name ".pytest_cache" -o -name ".venv" \) -exec rm -rf {} +
+find . -type f \( -name '*.tmp' -o -name '*.log' -o -name '*.pyc' \) -exec rm -rf {} +
