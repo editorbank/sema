@@ -11,10 +11,10 @@ from ..handlers.common import error_response, read_body_json, require_api_key, s
 SID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-def _cookie_expiry(resp: web.Response, name: str, max_age: int | None, secure: bool) -> None:
+def _cookie_expiry(resp: web.Response, name: str, value: str, max_age: int | None, secure: bool) -> None:
     resp.set_cookie(
         name,
-        "",
+        value,
         max_age=max_age,
         path="/",
         httponly=True,
@@ -75,12 +75,12 @@ async def handle(request: web.Request) -> web.Response:
         resp = web.json_response({cfg.subject_name: rec["subject"], cfg.meta_name: rec["meta"]}, status=200)
         resp.headers["X-Remote-User"] = rec["subject"]
     elif output == "cookie_and_header":
-        _cookie_expiry(resp, cfg.sid_name, remaining, cfg.cookie_secure)
+        _cookie_expiry(resp, cfg.sid_name, sid, remaining, cfg.cookie_secure)
         resp.headers["X-Session-Meta"] = rec["meta"]
     elif output == "cookie_and_body_json":
         resp = web.json_response({cfg.subject_name: rec["subject"], cfg.meta_name: rec["meta"]}, status=200)
         resp.headers["X-Remote-User"] = rec["subject"]
-        _cookie_expiry(resp, cfg.sid_name, remaining, cfg.cookie_secure)
+        _cookie_expiry(resp, cfg.sid_name, sid, remaining, cfg.cookie_secure)
     # header — только X-Remote-User; meta недоступна (см. ТЗ)
     return resp
 
@@ -90,5 +90,5 @@ def _deny(request: web.Request, code: str) -> web.Response:
     resp = error_response(401, code)
     if cfg.output_kind["verify"].startswith("cookie"):
         # удаляем куку у клиента, чтобы он не таскал мёртвый sid
-        _cookie_expiry(resp, cfg.sid_name, 0, cfg.cookie_secure)
+        _cookie_expiry(resp, cfg.sid_name, "", 0, cfg.cookie_secure)
     return resp

@@ -91,3 +91,38 @@ async def test_metrics(client):
     text = await r.text()
     assert "sema_sessions_active" in text
     assert "sema_requests_total" in text
+
+
+async def test_verify_cookie_and_header_keeps_sid():
+    cfg = load_config({
+        "SEMA_API_KEY": KEY,
+        "SEMA_CREATE_INPUT": "header",
+        "SEMA_CREATE_OUTPUT": "cookie",
+        "SEMA_VERIFY_INPUT": "cookie",
+        "SEMA_VERIFY_OUTPUT": "cookie_and_header",
+        "SEMA_FORGET_INPUT": "cookie",
+    })
+    async with TestClient(TestServer(make_app(cfg))) as client:
+        r = await client.get("/create", headers={**HEADERS, "subject": "vasya", "meta": "hello"})
+        assert r.status == 200
+        sid = client.session.cookie_jar.filter_cookies(client.make_url("/"))["X-Session"].value
+        assert sid != ""
+
+        r = await client.get("/verify", headers=HEADERS)
+        assert r.status == 200
+        assert r.headers["X-Remote-User"] == "vasya"
+        assert r.headers["X-Session-Meta"] == "hello"
+        assert f"X-Session={sid};" in r.headers["Set-Cookie"]
+        assert client.session.cookie_jar.filter_cookies(client.make_url("/"))["X-Session"].value == sid
+
+        r = await client.get("/verify", headers=HEADERS)
+        assert r.status == 200
+        assert r.headers["X-Remote-User"] == "vasya"
+
+        r = await client.get("/forget", headers=HEADERS)
+        assert r.status == 204
+
+        r = await client.get("/verify", headers=HEADERS)
+        assert r.status == 401
+        assert r.cookies["X-Session"].value == ""
+        assert "Max-Age=0" in r.headers["Set-Cookie"]
