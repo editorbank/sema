@@ -1,0 +1,12 @@
+[submodule "al"]
+	path = al
+	url = git@github.com:editorbank/sema.git
+	branch = al
+[submodule "oc"]
+	path = oc
+	url = git@github.com:editorbank/sema.git
+	branch = oc
+[submodule "gc"]
+	path = gc
+	url = git@github.com:editorbank/sema.git
+	branch = gc
