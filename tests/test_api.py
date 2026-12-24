@@ -174,3 +174,55 @@ async def test_create_absent_meta_is_empty_string():
         r = await client.get("/verify", headers={**HEADERS, "X-Session": sid})
         assert r.status == 200
         assert await r.json() == {"subject": "vasya", "meta": ""}
+
+
+@pytest.mark.parametrize("forget_output, expect_reset", [
+    ("cookie", True),
+    ("none", False),
+])
+async def test_forget_output_cookie_reset(forget_output, expect_reset):
+    cfg = load_config({
+        "SEMA_API_KEY": KEY,
+        "SEMA_CREATE_INPUT": "header",
+        "SEMA_CREATE_OUTPUT": "cookie",
+        "SEMA_VERIFY_INPUT": "cookie",
+        "SEMA_VERIFY_OUTPUT": "header",
+        "SEMA_FORGET_INPUT": "cookie",
+        "SEMA_FORGET_OUTPUT": forget_output,
+    })
+    async with TestClient(TestServer(make_app(cfg))) as client:
+        r = await client.get("/create", headers={**HEADERS, "subject": "vasya"})
+        assert r.status == 200
+        sid = client.session.cookie_jar.filter_cookies(client.make_url("/"))["X-Session"].value
+
+        r = await client.get("/forget", headers=HEADERS)
+        assert r.status == 204
+        stored = client.session.cookie_jar.filter_cookies(client.make_url("/")).get("X-Session")
+        if expect_reset:
+            assert "Set-Cookie" in r.headers
+            assert r.cookies["X-Session"].value == ""
+            assert "Max-Age=0" in r.headers["Set-Cookie"]
+            assert stored is None or stored.value == ""
+        else:
+            assert "Set-Cookie" not in r.headers
+            assert stored is not None and stored.value == sid
+
+
+@pytest.mark.parametrize("cookies, expect_reset", [
+    ({"X-Session": ""}, True),
+    ({}, True),
+    ({"X-Session": "unknown-sid-not-in-storage"}, True),
+])
+async def test_forget_empty_or_unknown_cookie_is_204(cookies, expect_reset):
+    cfg = load_config({
+        "SEMA_API_KEY": KEY,
+        "SEMA_FORGET_INPUT": "cookie",
+        "SEMA_FORGET_OUTPUT": "cookie",
+    })
+    async with TestClient(TestServer(make_app(cfg))) as client:
+        r = await client.get("/forget", headers=HEADERS, cookies=cookies)
+        assert r.status == 204
+        assert expect_reset
+        assert "Set-Cookie" in r.headers
+        assert r.cookies["X-Session"].value == ""
+        assert "Max-Age=0" in r.headers["Set-Cookie"]

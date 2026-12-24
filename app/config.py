@@ -25,6 +25,7 @@ METHODS = {"GET", "POST", "PUT", "DELETE", "PATCH"}
 INPUTS = {"header", "cookie", "query_string", "body_json"}
 CREATE_OUTPUTS = {"header", "cookie", "body_json"}
 VERIFY_OUTPUTS = {"header", "body_json", "cookie_and_header", "cookie_and_body_json"}
+FORGET_OUTPUTS = {"none", "cookie"}
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 WORK_ENDPOINTS = ("create", "verify", "forget")
@@ -140,11 +141,14 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
             input_kind[kind] = raw_input
 
         raw_output = env.get(f"SEMA_{upper}_OUTPUT")
-        if raw_output is None:
-            raw_output = "cookie" if kind == "create" else "header"
-        allowed = CREATE_OUTPUTS if kind == "create" else VERIFY_OUTPUTS
-        if raw_output == "":
-            output_kind[kind] = "cookie" if kind == "create" else "header"
+        if kind == "forget":
+            allowed = FORGET_OUTPUTS
+            default = "cookie"
+        else:
+            allowed = CREATE_OUTPUTS if kind == "create" else VERIFY_OUTPUTS
+            default = "cookie" if kind == "create" else "header"
+        if raw_output is None or raw_output == "":
+            output_kind[kind] = default
         elif raw_output not in allowed:
             raise ConfigError(
                 f"SEMA_{upper}_OUTPUT: допустимо {'/'.join(sorted(allowed))}, получено {raw_output!r}"

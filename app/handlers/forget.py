@@ -26,11 +26,28 @@ async def handle(request: web.Request) -> web.Response:
             return error_response(400, "bad_request")
 
     sid = source_value(source, request, body, cfg.sid_name)
-    if not isinstance(sid, str) or sid == "":
-        return error_response(400, "bad_request")
-    if len(sid) > cfg.sid_max_len or not SID_RE.match(sid):
+    if sid is None or sid == "":
+        request.app["metrics"].inc_forget()
+        return _forget_response(request)
+    if not isinstance(sid, str) or len(sid) > cfg.sid_max_len or not SID_RE.match(sid):
         return error_response(400, "bad_request")
 
     request.app["storage"].delete(sid)
     request.app["metrics"].inc_forget()
-    return web.Response(status=204)
+    return _forget_response(request)
+
+
+def _forget_response(request: web.Request) -> web.Response:
+    cfg = request.app["cfg"]
+    resp = web.Response(status=204)
+    if cfg.output_kind["forget"] == "cookie":
+        resp.set_cookie(
+            cfg.sid_name,
+            "",
+            max_age=0,
+            path="/",
+            httponly=True,
+            samesite="Lax",
+            secure=cfg.cookie_secure,
+        )
+    return resp

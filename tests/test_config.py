@@ -71,3 +71,13 @@ def test_sid_max_len_below_43_is_config_error():
 def test_sid_max_len_43_is_allowed():
     cfg = load_config(base_env(SEMA_SID_MAX_LEN="43"))
     assert cfg.sid_max_len == 43
+
+
+def test_forget_output_default_and_none():
+    assert load_config(base_env()).output_kind["forget"] == "cookie"
+    assert load_config(base_env(SEMA_FORGET_OUTPUT="none")).output_kind["forget"] == "none"
+
+
+def test_bad_forget_output_is_config_error():
+    with pytest.raises(ConfigError):
+        load_config(base_env(SEMA_FORGET_OUTPUT="body_json"))
