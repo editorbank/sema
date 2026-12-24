@@ -1,5 +1,5 @@
 import os, pytest
-from app.config import load_config, ConfigError
+from app.config import load_config
 
 def test_ttl_default_above_limit(monkeypatch):
     monkeypatch.setenv("SEMA_API_KEY", "a" * 32)

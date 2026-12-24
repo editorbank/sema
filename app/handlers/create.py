@@ -8,7 +8,7 @@ async def handle(request):
     if request.headers.get("X-Api-Key", "") != cfg.api_key:
         inc("sema_requests_total", {"code": "401", "kind": "create"})
         return web.json_response({"error": "unauthorized"}, status=401)
-    # чтение subject/meta из INPUT
+
     name_sub = cfg.subject_name; name_meta = cfg.meta_name
     src = cfg.create_input
     if src == "cookie":
@@ -19,7 +19,7 @@ async def handle(request):
         subject = request.query.get(name_sub, ""); meta = request.query.get(name_meta, "")
     elif src == "body_json":
         try:
-            body = json.loads(request.body.decode("utf-8")) if request.body else {}
+            body = json.loads(await request.text()) if request.body else {}
         except (json.JSONDecodeError, UnicodeDecodeError):
             return web.json_response({"error": "bad_request"}, status=400)
         if not isinstance(body, dict):

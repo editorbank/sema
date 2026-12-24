@@ -1,6 +1,8 @@
-import json, time
+import json, re, time
 from aiohttp import web
 from app.metrics import inc, observe
+
+SID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 def _read_sid(request, cfg):
     src = cfg.forget_input; name = cfg.sid_name
@@ -12,7 +14,7 @@ def _read_sid(request, cfg):
         return request.query.get(name, ""), 0
     if src == "body_json":
         try:
-            body = json.loads(request.body.decode("utf-8")) if request.body else {}
+            body = json.loads(await request.text()) if request.body else {}
         except (json.JSONDecodeError, UnicodeDecodeError):
             return "", 400
         if not isinstance(body, dict):
@@ -26,17 +28,15 @@ async def handle(request):
     if request.headers.get("X-Api-Key", "") != cfg.api_key:
         inc("sema_requests_total", {"code": "401", "kind": "forget"})
         return web.json_response({"error": "unauthorized"}, status=401)
+
     sid, err = _read_sid(request, cfg)
     if err:
         return web.json_response({"error": "bad_request"}, status=400)
-    if not sid or len(sid) > cfg.sid_max_len or not _valid(sid):
+    if not sid or len(sid) > cfg.sid_max_len or not SID_RE.match(sid):
         return web.json_response({"error": "bad_request"}, status=400)
+
     store.delete(sid)
     inc("sema_forget_total", {})
     inc("sema_requests_total", {"code": "204", "kind": "forget"})
     observe("sema_request_seconds", {"kind": "forget"}, time.monotonic() - t0)
     return web.Response(status=204)
-
-def _valid(sid):
-    import re
-    return bool(re.fullmatch(r"^[A-Za-z0-9_-]+$", sid))

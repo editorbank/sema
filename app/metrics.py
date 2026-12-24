@@ -6,11 +6,11 @@ _sums = defaultdict(float)
 _lock = threading.Lock()
 
 def inc(name, labels):
-    key = name + "{" + ",".join(f'{k}="{v}"' for k,v in sorted(labels.items())) + "}"
+    key = name + "{" + ",".join(f'{k}=\"{v}\"' for k,v in sorted(labels.items())) + "}"
     with _lock: _counters[key] += 1
 
 def observe(name, labels, value):
-    key = name + "{" + ",".join(f'{k}="{v}"' for k,v in sorted(labels.items())) + "}"
+    key = name + "{" + ",".join(f'{k}=\"{v}\"' for k,v in sorted(labels.items())) + "}"
     with _lock:
         _counters[key + "_count"] += 1
         _sums[key + "_sum"] += value

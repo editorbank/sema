@@ -1,0 +1,12 @@
+export SEMA_API_KEY="${SEMA_API_KEY:-$(head -c32 /dev/urandom | base64 | tr -d '=/+' | head -c32)}"
+export SEMA_PORT="${SEMA_PORT:-8080}"
+export SEMA_LOG_LEVEL="${SEMA_LOG_LEVEL:-INFO}"
+export SEMA_MEMORY_SIZE="${SEMA_MEMORY_SIZE:-10000}"
+export SEMA_TTL_DEFAULT="${SEMA_TTL_DEFAULT:-3600}"
+export SEMA_TTL_LIMIT="${SEMA_TTL_LIMIT:-0}"
+export SEMA_CREATE_PATH="${SEMA_CREATE_PATH:-/create}"
+export SEMA_VERIFY_PATH="${SEMA_VERIFY_PATH:-/verify}"
+export SEMA_FORGET_PATH="${SEMA_FORGET_PATH:-/forget}"
+export SEMA_HEALTH_PATH="${SEMA_HEALTH_PATH:-/health}"
+export SEMA_METRICS_PATH="${SEMA_METRICS_PATH:-/metrics}"
+exec python -m app.main

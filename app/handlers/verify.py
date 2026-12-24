@@ -14,7 +14,7 @@ def _read_sid(request, cfg):
         return request.query.get(name, ""), 0
     if src == "body_json":
         try:
-            body = json.loads(request.body.decode("utf-8")) if request.body else {}
+            body = json.loads(await request.text()) if request.body else {}
         except (json.JSONDecodeError, UnicodeDecodeError):
             return "", 400
         if not isinstance(body, dict):
