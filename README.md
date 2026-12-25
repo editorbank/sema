@@ -1,7 +1,7 @@
 # SeMa — MVP
 
-Сервис управления сессиями по ТЗ версии 0.2. Хранилище — `collections.OrderedDict`
-(LRU) + `heapq` (ленивая очистка истёкших), как согласовано.
+Сервис управления сессиями по ТЗ версии 0.3 (`doc/sema_tz_v0.3.md`). Хранилище —
+`collections.OrderedDict` (LRU) + `heapq` (очистка истёкших в `put`), как согласовано.
 
 ## Запуск
 
@@ -9,19 +9,23 @@
     SEMA_API_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))") python3 -m app.main
 
 Минимальный цикл (дефолтная конфигурация: create INPUT=header/OUTPUT=cookie,
-verify INPUT=cookie/OUTPUT=header, forget INPUT=cookie):
+verify INPUT=cookie/OUTPUT=header, forget INPUT=cookie/OUTPUT=cookie):
 
-    # создать сессию
-    curl -i -H "X-Api-Key: $KEY" -H "subject: vasya" -H "meta: hello" http://127.0.0.1:8080/create
-    # проверка (куку вернёт Set-Cookie; проще для MVP: header-вариант ниже)
-    ...
-    # для удобства ручной проверки поднимите с INPUT=header у verify:
-    SEMA_VERIFY_INPUT=header SEMA_VERIFY_OUTPUT=body_json ...
+    # создать сессию (кука X-Session с Max-Age=3600)
+    curl -i -c cookies.tmp -H "X-Api-Key: $SEMA_API_KEY" -H "X-User: vasya" -H "X-Meta: hello" http://127.0.0.1:8080/create
+    # проверить сессию (заголовки X-Session, X-Ttl, X-User, X-Meta)
+    curl -i -b cookies.tmp -c cookies.tmp -H "X-Api-Key: $SEMA_API_KEY" http://127.0.0.1:8080/verify
+    # отозвать сессию (204 + сброс куки)
+    curl -i -b cookies.tmp -c cookies.tmp -H "X-Api-Key: $SEMA_API_KEY" http://127.0.0.1:8080/forget
+
+Для ручной проверки в формате JSON:
+
+    SEMA_VERIFY_OUTPUT=body_json ...
 
 ## Конфигурация
 
-Все переменные описаны в разделе 4 ТЗ. Фатальная ошибка конфигурации —
-выход с кодом 2, в stderr печатается причина.
+Все переменные и их допустимые значения описаны в разделе 4 ТЗ. Фатальная ошибка
+конфигурации — выход с кодом 2, в stderr печатается причина.
 
 ## Тесты
 
@@ -29,7 +33,7 @@ verify INPUT=cookie/OUTPUT=header, forget INPUT=cookie):
     pytest tests/
 
 `tests/test_storage.py` и `tests/test_config.py` работают на чистом Python;
-интеграционные требуют aiohttp.
+интеграционные требуют aiohttp. Smoke-сценарий: `smoke_test.sh`.
 
 ## Структура
 

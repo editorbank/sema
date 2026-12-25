@@ -49,9 +49,9 @@ def _error(status: int, code: str) -> web.Response:
 
 def make_app(cfg: Config) -> web.Application:
     app = web.Application(middlewares=[envelope])
-    app["cfg"] = cfg
+    app["config"] = cfg
     app["storage"] = MemoryStorage(cfg.memory_size)
-    app["metrics"] = metrics_mod.Metrics(enabled=cfg.metrics_path is not None)
+    app["metrics"] = metrics_mod.Metrics(enabled=cfg.path["metrics"] is not None)
     app["clock"] = time.monotonic
 
     kind_by_path: dict[str, str] = {}
@@ -62,12 +62,12 @@ def make_app(cfg: Config) -> web.Application:
             continue
         app.router.add_route(method, path, HANDLERS[kind])
         kind_by_path[path] = kind
-    if cfg.health_path:
-        app.router.add_get(cfg.health_path, health.handle)
-        kind_by_path[cfg.health_path] = "health"
-    if cfg.metrics_path:
-        app.router.add_get(cfg.metrics_path, metrics_view.handle)
-        kind_by_path[cfg.metrics_path] = "metrics"
+    if cfg.path["health"]:
+        app.router.add_get(cfg.path["health"], health.handle)
+        kind_by_path[cfg.path["health"]] = "health"
+    if cfg.path["metrics"]:
+        app.router.add_get(cfg.path["metrics"], metrics_view.handle)
+        kind_by_path[cfg.path["metrics"]] = "metrics"
     return app
 
 

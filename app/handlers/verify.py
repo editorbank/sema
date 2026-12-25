@@ -1,94 +1,78 @@
-"""Эндпоинт verify."""
+"""Эндпоинт verify (ТЗ 0.3)."""
 from __future__ import annotations
-
-import re
-import time
 
 from aiohttp import web
 
-from ..handlers.common import error_response, read_body_json, require_api_key, source_value
+from ..config import Config
+from ..metrics import Metrics
+from ..storage.base import Storage
+from .common import (
+    SID_RE,
+    error_response,
+    format_response,
+    read_body_json,
+    require_api_key,
+    set_sid_cookie,
+    source_value,
+)
 
-SID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
-
-def _cookie_expiry(resp: web.Response, name: str, value: str, max_age: int | None, secure: bool) -> None:
-    resp.set_cookie(
-        name,
-        value,
-        max_age=max_age,
-        path="/",
-        httponly=True,
-        samesite="Lax",
-        secure=secure,
-    )
+def _unauthorized(request: web.Request, metrics: Metrics, reset_cookie: bool) -> web.Response:
+    metrics.inc_miss()
+    resp = error_response(401, "unauthorized")
+    cfg: Config = request.app["config"]
+    if reset_cookie and cfg.output_kind["verify"].startswith("cookie"):
+        set_sid_cookie(resp, cfg, "", 0)
+    return resp
 
 
 async def handle(request: web.Request) -> web.Response:
-    err = require_api_key(request)
-    if err is not None:
-        return err
+    cfg: Config = request.app["config"]
+    storage: Storage = request.app["storage"]
+    metrics: Metrics = request.app["metrics"]
+    clock = request.app["clock"]
 
-    cfg = request.app["cfg"]
-    storage = request.app["storage"]
+    denied = require_api_key(request)
+    if denied is not None:
+        return denied
+
     source = cfg.input_kind["verify"]
-
     body = None
     if source == "body_json":
-        try:
-            body = await read_body_json(request)
-        except web.HTTPBadRequest:
+        body = await read_body_json(request)
+        if body is None:
+            return error_response(400, "bad_request")
+        if cfg.sid_name in body and body[cfg.sid_name] is None:
             return error_response(400, "bad_request")
 
     sid = source_value(source, request, body, cfg.sid_name)
-    if not isinstance(sid, str) or sid == "":
-        # отсутствие или пустое значение sid — промах без обращения к хранилищу
-        request.app["metrics"].inc_miss()
-        return _deny(request, "unauthorized")
-
-    if len(sid) > cfg.sid_max_len or not SID_RE.match(sid):
+    if sid is None or sid == "":
+        return _unauthorized(request, metrics, True)
+    if not isinstance(sid, str) or len(sid) > cfg.sid_max_len or not SID_RE.match(sid):
         return error_response(400, "bad_request")
 
-    now = request.app["clock"]()
+    now = clock()
     rec = storage.get(sid, now)
     if rec is None:
-        request.app["metrics"].inc_miss()
-        return _deny(request, "unauthorized")
+        return _unauthorized(request, metrics, True)
 
     created_at = rec["created_at"]
     if cfg.ttl_limit > 0 and now >= created_at + cfg.ttl_limit:
         storage.delete(sid)
-        request.app["metrics"].inc_miss()
-        return _deny(request, "unauthorized")
+        return _unauthorized(request, metrics, True)
 
     new_expires = now + cfg.ttl_default
     if cfg.ttl_limit > 0:
         new_expires = min(new_expires, created_at + cfg.ttl_limit)
     storage.extend(sid, new_expires)
+
     remaining = max(1, int(new_expires - now))
-
-    request.app["metrics"].inc_hit()
-    output = cfg.output_kind["verify"]
-    resp = web.Response(status=200)
-    resp.headers["X-Remote-User"] = rec["subject"]
-
-    if output == "body_json":
-        resp = web.json_response({cfg.subject_name: rec["subject"], cfg.meta_name: rec["meta"]}, status=200)
-        resp.headers["X-Remote-User"] = rec["subject"]
-    elif output == "cookie_and_header":
-        _cookie_expiry(resp, cfg.sid_name, sid, remaining, cfg.cookie_secure)
-        resp.headers["X-Session-Meta"] = rec["meta"]
-    elif output == "cookie_and_body_json":
-        resp = web.json_response({cfg.subject_name: rec["subject"], cfg.meta_name: rec["meta"]}, status=200)
-        resp.headers["X-Remote-User"] = rec["subject"]
-        _cookie_expiry(resp, cfg.sid_name, sid, remaining, cfg.cookie_secure)
-    # header — только X-Remote-User; meta недоступна (см. ТЗ)
-    return resp
-
-
-def _deny(request: web.Request, code: str) -> web.Response:
-    cfg = request.app["cfg"]
-    resp = error_response(401, code)
-    if cfg.output_kind["verify"].startswith("cookie"):
-        # удаляем куку у клиента, чтобы он не таскал мёртвый sid
-        _cookie_expiry(resp, cfg.sid_name, "", 0, cfg.cookie_secure)
-    return resp
+    metrics.inc_hit()
+    return format_response(
+        cfg,
+        cfg.output_kind["verify"],
+        sid=sid,
+        ttl=remaining,
+        subject=rec["subject"],
+        meta=rec["meta"],
+    )

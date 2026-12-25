@@ -7,7 +7,7 @@ LATENCY_KINDS = ("create", "verify", "forget", "health")
 
 
 def _esc(label: str) -> str:
-    return label.replace("\\", "\\").replace('"', '\"')
+    return label.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 class Metrics:
