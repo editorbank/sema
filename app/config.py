@@ -1,50 +1,87 @@
-"""Чтение окружения, валидация, предупреждения (раздел 4 ТЗ)."""
+"""Загрузка и валидация конфигурации из переменных окружения (раздел 4 ТЗ 0.3)."""
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
-from typing import Mapping
+import re
+from dataclasses import dataclass, field
 
-TRUTHY = {"1", "true", "yes", "on"}
-FALSY = {"0", "false", "no", "off"}
-
+TRUTHY = frozenset({"1", "true", "yes", "on"})
+FALSY = frozenset({"0", "false", "no", "off"})
 BOOL_VARS = ("SEMA_COOKIE_SECURE",)
 INT_VARS = (
-    "SEMA_MEMORY_SIZE",
-    "SEMA_META_MAX_LEN",
-    "SEMA_PORT",
-    "SEMA_SID_MAX_LEN",
     "SEMA_SUBJECT_MAX_LEN",
+    "SEMA_META_MAX_LEN",
+    "SEMA_SID_MAX_LEN",
+    "SEMA_MEMORY_SIZE",
+    "SEMA_PORT",
     "SEMA_TTL_DEFAULT",
     "SEMA_TTL_LIMIT",
 )
-NAME_VARS = ("SEMA_SUBJECT_NAME", "SEMA_META_NAME", "SEMA_SID_NAME")
-RESERVED_NAMES = {"x-api-key", "x-remote-user", "x-session-meta", "expires_in", "session"}
-
-METHODS = {"GET", "POST", "PUT", "DELETE", "PATCH"}
-INPUTS = {"header", "cookie", "query_string", "body_json"}
-CREATE_OUTPUTS = {"header", "cookie", "body_json"}
-VERIFY_OUTPUTS = {"header", "body_json", "cookie_and_header", "cookie_and_body_json"}
-LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-
-WORK_ENDPOINTS = ("create", "verify", "forget")
+NAME_VARS = (
+    "SEMA_API_KEY_NAME",
+    "SEMA_SUBJECT_NAME",
+    "SEMA_META_NAME",
+    "SEMA_SID_NAME",
+    "SEMA_TTL_NAME",
+)
+NAME_DEFAULTS = {
+    "SEMA_API_KEY_NAME": "X-Api-Key",
+    "SEMA_SUBJECT_NAME": "X-User",
+    "SEMA_META_NAME": "X-Meta",
+    "SEMA_SID_NAME": "X-Session",
+    "SEMA_TTL_NAME": "X-Ttl",
+}
+RESERVED_COOKIE_ATTRS = frozenset(
+    {"max-age", "expires", "path", "domain", "secure", "httponly", "samesite"}
+)
+WORKING_ENDPOINTS = ("create", "verify", "forget")
+ALL_ENDPOINTS = ("create", "verify", "forget", "health", "metrics")
+ALLOWED_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "PATCH"})
+ALLOWED_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+INPUT_DEFAULTS = {"create": "header", "verify": "cookie", "forget": "cookie"}
+OUTPUT_DEFAULTS = {"create": "cookie_and_header", "verify": "cookie_and_header", "forget": "cookie"}
+INPUTS = {
+    "create": frozenset({"body_json", "query_string", "header"}),
+    "verify": frozenset({"header", "cookie", "query_string", "body_json"}),
+    "forget": frozenset({"body_json", "cookie", "query_string", "header"}),
+}
+OUTPUTS = {
+    "create": frozenset({"body_json", "cookie", "cookie_and_body_json", "cookie_and_header", "header"}),
+    "verify": frozenset({"header", "body_json", "cookie_and_header", "cookie_and_body_json", "cookie"}),
+    "forget": frozenset({"cookie", "none"}),
+}
+INT_DEFAULTS = {
+    "SEMA_SUBJECT_MAX_LEN": "256",
+    "SEMA_META_MAX_LEN": "4096",
+    "SEMA_SID_MAX_LEN": "43",
+    "SEMA_MEMORY_SIZE": "10000",
+    "SEMA_PORT": "8080",
+    "SEMA_TTL_DEFAULT": "300",
+    "SEMA_TTL_LIMIT": "36000",
+}
+PATH_DEFAULTS = {
+    "create": "/create",
+    "verify": "/verify",
+    "forget": "/forget",
+    "health": "/health",
+    "metrics": "/metrics",
+}
+METHOD_DEFAULTS = {"create": "GET", "verify": "GET", "forget": "GET"}
+_INT_RE = re.compile(r"-?[0-9]+")
 
 
 class ConfigError(Exception):
     """Фатальная ошибка конфигурации: процесс завершается с кодом 2."""
 
 
-@dataclass(frozen=True)
+@dataclass
 class Config:
     api_key: str
-    cookie_secure: bool
-    method: dict            # kind -> метод или None (маршрут не зарегистрирован)
-    path: dict              # kind -> путь или None
-    input_kind: dict        # kind -> источник входных параметров
-    output_kind: dict       # kind -> формат выходных параметров
+    api_key_name: str
     subject_name: str
     meta_name: str
     sid_name: str
+    ttl_name: str
     subject_max_len: int
     meta_max_len: int
     sid_max_len: int
@@ -53,207 +90,137 @@ class Config:
     ttl_limit: int
     port: int
     log_level: str
-    health_path: str | None
-    metrics_path: str | None
-    warnings: tuple[str, ...] = ()
+    cookie_secure: bool
+    path: dict[str, str | None]
+    method: dict[str, str | None]
+    input_kind: dict[str, str]
+    output_kind: dict[str, str]
+    warnings: tuple[str, ...] = field(default_factory=tuple)
 
 
-def _env(env: Mapping[str, str], name: str) -> str | None:
-    value = env.get(name)
-    if value is None or value == "":
-        return None
-    return value
-
-
-def _parse_bool(env: Mapping[str, str], name: str) -> bool:
-    raw = _env(env, name)
-    if raw is None:
-        return name == "SEMA_COOKIE_SECURE" and False
-    low = raw.lower()
-    if low in TRUTHY:
-        return True
-    if low in FALSY:
-        return False
-    raise ConfigError(f"{name}: ожидалось 1/true/yes/on или 0/false/no/off, получено {raw!r}")
-
-
-def _parse_int(env: Mapping[str, str], name: str) -> int:
-    raw = _env(env, name)
-    if raw is None:
-        return 0
-    try:
-        return int(raw)
-    except ValueError:
-        raise ConfigError(f"{name}: ожидалось десятичное целое, получено {raw!r}")
-
-
-def load_config(env: Mapping[str, str] | None = None) -> Config:
+def load_config(env: dict[str, str] | None = None) -> Config:
     env = os.environ if env is None else env
-    warnings: list[str] = []
 
-    api_key = _env(env, "SEMA_API_KEY")
-    if api_key is None:
-        raise ConfigError("SEMA_API_KEY: переменная обязательна")
+    def raw(name: str, default: str = "") -> str:
+        return env.get(name, default)
+
+    def bool_var(name: str) -> bool:
+        val = raw(name)
+        if val == "":
+            return False
+        lower = val.lower()
+        if lower in TRUTHY:
+            return True
+        if lower in FALSY:
+            return False
+        raise ConfigError(f"{name}: недопустимое логическое значение {val!r}")
+
+    def int_var(name: str) -> int:
+        val = raw(name, INT_DEFAULTS[name])
+        if not _INT_RE.fullmatch(val):
+            raise ConfigError(f"{name}: ожидается целое число вида -?[0-9]+, получено {val!r}")
+        return int(val)
+
+    api_key = raw("SEMA_API_KEY")
     if len(api_key) < 32:
-        raise ConfigError("SEMA_API_KEY: длина менее 32 символов")
+        raise ConfigError("SEMA_API_KEY: длина должна быть не менее 32 символов")
 
-    cookie_secure = _parse_bool(env, "SEMA_COOKIE_SECURE")
+    values = {name: raw(name, default) for name, default in NAME_DEFAULTS.items()}
+    if any(not val for val in values.values()):
+        raise ConfigError("SEMA_*_NAME: значения не должны быть пустыми")
+    if len(set(values.values())) != len(values):
+        raise ConfigError("SEMA_*_NAME: значения должны попарно различаться")
+    if values["SEMA_SID_NAME"].lower() in RESERVED_COOKIE_ATTRS:
+        raise ConfigError("SEMA_SID_NAME: имя не должно совпадать с атрибутом куки")
+
+    ints = {name: int_var(name) for name in INT_VARS}
+    if ints["SEMA_SUBJECT_MAX_LEN"] <= 0:
+        raise ConfigError("SEMA_SUBJECT_MAX_LEN: должно быть больше 0")
+    if ints["SEMA_META_MAX_LEN"] <= 0:
+        raise ConfigError("SEMA_META_MAX_LEN: должно быть больше 0")
+    if ints["SEMA_SID_MAX_LEN"] < 43:
+        raise ConfigError("SEMA_SID_MAX_LEN: должно быть не менее 43")
+    if ints["SEMA_MEMORY_SIZE"] <= 0:
+        raise ConfigError("SEMA_MEMORY_SIZE: должно быть больше 0")
+    if ints["SEMA_PORT"] <= 0:
+        raise ConfigError("SEMA_PORT: должно быть больше 0")
+    if ints["SEMA_TTL_DEFAULT"] <= 0:
+        raise ConfigError("SEMA_TTL_DEFAULT: должно быть больше 0")
+    if ints["SEMA_TTL_LIMIT"] < 0:
+        raise ConfigError("SEMA_TTL_LIMIT: не может быть отрицательным")
+    if ints["SEMA_TTL_LIMIT"] > 0 and ints["SEMA_TTL_DEFAULT"] > ints["SEMA_TTL_LIMIT"]:
+        raise ConfigError("SEMA_TTL_DEFAULT: не может превышать SEMA_TTL_LIMIT")
+
+    log_level = raw("SEMA_LOG_LEVEL", "INFO").upper()
+    if log_level not in ALLOWED_LOG_LEVELS:
+        raise ConfigError(f"SEMA_LOG_LEVEL: недопустимый уровень {raw('SEMA_LOG_LEVEL')!r}")
+
+    cookies = {name: bool_var(name) for name in BOOL_VARS}
+
+    path: dict[str, str | None] = {}
+    active_paths: set[str] = set()
+    for endpoint in ALL_ENDPOINTS:
+        val = raw(f"SEMA_{endpoint.upper()}_PATH", PATH_DEFAULTS[endpoint])
+        if val:
+            if not val.startswith("/"):
+                raise ConfigError(f"SEMA_{endpoint.upper()}_PATH: путь должен начинаться с /")
+            if val in active_paths:
+                raise ConfigError(f"SEMA_{endpoint.upper()}_PATH: путь {val!r} уже используется")
+            active_paths.add(val)
+            path[endpoint] = val
+        else:
+            path[endpoint] = None
 
     method: dict[str, str | None] = {}
-    path: dict[str, str | None] = {}
+    for endpoint in WORKING_ENDPOINTS:
+        val = raw(f"SEMA_{endpoint.upper()}_METHOD", METHOD_DEFAULTS[endpoint])
+        if val == "":
+            method[endpoint] = None
+        elif val in ALLOWED_METHODS:
+            method[endpoint] = val
+        else:
+            raise ConfigError(f"SEMA_{endpoint.upper()}_METHOD: недопустимый метод {val!r}")
+
     input_kind: dict[str, str] = {}
     output_kind: dict[str, str] = {}
-    for kind in WORK_ENDPOINTS:
-        upper = kind.upper()
-        raw_method = env.get(f"SEMA_{upper}_METHOD")
-        if raw_method is None:
-            raw_method = "GET"
-        if raw_method == "":
-            method[kind] = None
-        elif raw_method not in METHODS:
-            raise ConfigError(
-                f"SEMA_{upper}_METHOD: допустимо {'/'.join(sorted(METHODS))}, получено {raw_method!r}"
+    for endpoint in WORKING_ENDPOINTS:
+        in_val = raw(f"SEMA_{endpoint.upper()}_INPUT") or INPUT_DEFAULTS[endpoint]
+        if in_val not in INPUTS[endpoint]:
+            raise ConfigError(f"SEMA_{endpoint.upper()}_INPUT: недопустимое значение {in_val!r}")
+        input_kind[endpoint] = in_val
+        out_val = raw(f"SEMA_{endpoint.upper()}_OUTPUT") or OUTPUT_DEFAULTS[endpoint]
+        if out_val not in OUTPUTS[endpoint]:
+            raise ConfigError(f"SEMA_{endpoint.upper()}_OUTPUT: недопустимое значение {out_val!r}")
+        output_kind[endpoint] = out_val
+
+    warnings = [
+        "режим memory с одним экземпляром: сессии не переживают рестарт и не разделяются между репликами"
+    ]
+    for endpoint in WORKING_ENDPOINTS:
+        if input_kind[endpoint] == "body_json" and method[endpoint] == "GET":
+            warnings.append(
+                f"SEMA_{endpoint.upper()}_INPUT=body_json при SEMA_{endpoint.upper()}_METHOD=GET"
             )
-        else:
-            method[kind] = raw_method
-
-        raw_path = env.get(f"SEMA_{upper}_PATH")
-        if raw_path is None:
-            raw_path = f"/{kind}"
-        if raw_path == "":
-            path[kind] = None
-        elif not raw_path.startswith("/"):
-            raise ConfigError(f"SEMA_{upper}_PATH: путь обязан начинаться с '/', получено {raw_path!r}")
-        else:
-            path[kind] = raw_path
-
-        raw_input = env.get(f"SEMA_{upper}_INPUT")
-        if raw_input is None:
-            raw_input = {"create": "header", "verify": "cookie", "forget": "cookie"}[kind]
-        if raw_input == "":
-            input_kind[kind] = {"create": "header", "verify": "cookie", "forget": "cookie"}[kind]
-        elif raw_input not in INPUTS:
-            raise ConfigError(
-                f"SEMA_{upper}_INPUT: допустимо {'/'.join(sorted(INPUTS))}, получено {raw_input!r}"
-            )
-        else:
-            input_kind[kind] = raw_input
-
-        raw_output = env.get(f"SEMA_{upper}_OUTPUT")
-        if raw_output is None:
-            raw_output = "cookie" if kind == "create" else "header"
-        allowed = CREATE_OUTPUTS if kind == "create" else VERIFY_OUTPUTS
-        if raw_output == "":
-            output_kind[kind] = "cookie" if kind == "create" else "header"
-        elif raw_output not in allowed:
-            raise ConfigError(
-                f"SEMA_{upper}_OUTPUT: допустимо {'/'.join(sorted(allowed))}, получено {raw_output!r}"
-            )
-        else:
-            output_kind[kind] = raw_output
-
-    active = [p for p in path.values() if p]
-    if len(set(active)) != len(active):
-        raise ConfigError("пути активных рабочих маршрутов совпадают")
-
-    name_defaults = {"SEMA_SUBJECT_NAME": "subject", "SEMA_META_NAME": "meta", "SEMA_SID_NAME": "X-Session"}
-    names: dict[str, str] = {}
-    for var in NAME_VARS:
-        raw = env.get(var)
-        if raw is None:
-            raw = name_defaults[var]
-        if raw == "":
-            raise ConfigError(f"{var}: имя параметра обязано быть непустым")
-        if raw.lower() in RESERVED_NAMES:
-            raise ConfigError(f"{var}: имя {raw!r} зарезервировано")
-        names[var] = raw
-    if len(set(names.values())) != len(names):
-        raise ConfigError("SEMA_SUBJECT_NAME, SEMA_META_NAME и SEMA_SID_NAME обязаны быть различны")
-
-    def _int_default(name: str, default: int) -> int:
-        raw = env.get(name)
-        if raw is None or raw == "":
-            return default
-        try:
-            return int(raw)
-        except ValueError:
-            raise ConfigError(f"{name}: ожидалось десятичное целое, получено {raw!r}")
-
-    subject_max_len = _int_default("SEMA_SUBJECT_MAX_LEN", 256)
-    meta_max_len = _int_default("SEMA_META_MAX_LEN", 4096)
-    sid_max_len = _int_default("SEMA_SID_MAX_LEN", 64)
-    memory_size = _int_default("SEMA_MEMORY_SIZE", 10000)
-    port = _int_default("SEMA_PORT", 8080)
-    if subject_max_len <= 0:
-        raise ConfigError("SEMA_SUBJECT_MAX_LEN: значение обязано быть больше 0")
-    if meta_max_len <= 0:
-        raise ConfigError("SEMA_META_MAX_LEN: значение обязано быть больше 0")
-    if sid_max_len <= 0:
-        raise ConfigError("SEMA_SID_MAX_LEN: значение обязано быть больше 0")
-    if memory_size <= 0:
-        raise ConfigError("SEMA_MEMORY_SIZE: значение обязано быть больше 0")
-    if port <= 0:
-        raise ConfigError("SEMA_PORT: значение обязано быть больше 0")
-
-    ttl_default = _int_default("SEMA_TTL_DEFAULT", 3600)
-    ttl_limit = _int_default("SEMA_TTL_LIMIT", 0)
-    if ttl_default <= 0:
-        raise ConfigError("SEMA_TTL_DEFAULT: значение обязано быть больше 0")
-    if ttl_limit < 0:
-        raise ConfigError("SEMA_TTL_LIMIT: отрицательное значение недопустимо")
-    if ttl_limit > 0 and ttl_default > ttl_limit:
-        raise ConfigError(
-            f"SEMA_TTL_DEFAULT ({ttl_default}) больше SEMA_TTL_LIMIT ({ttl_limit}): ConfigError"
-        )
-
-    log_level = (env.get("SEMA_LOG_LEVEL") or "INFO").upper()
-    if log_level not in LOG_LEVELS:
-        raise ConfigError(
-            f"SEMA_LOG_LEVEL: допустимо {'/'.join(sorted(LOG_LEVELS))}, получено {log_level!r}"
-        )
-
-    health_path = env.get("SEMA_HEALTH_PATH")
-    if health_path is None:
-        health_path = "/health"
-    if health_path == "":
-        health_path = None
-    if health_path is not None and not health_path.startswith("/"):
-        raise ConfigError("SEMA_HEALTH_PATH: путь обязан начинаться с '/'")
-
-    metrics_path = env.get("SEMA_METRICS_PATH")
-    if metrics_path is None:
-        metrics_path = "/metrics"
-    if metrics_path == "":
-        metrics_path = None
-    if metrics_path is not None and not metrics_path.startswith("/"):
-        raise ConfigError("SEMA_METRICS_PATH: путь обязан начинаться с '/'")
-
-    warnings.append("режим memory: один экземпляр, сессии не переживают рестарт процесса")
-    if meta_max_len >= 8000 and ("header" in (input_kind["create"], input_kind["verify"])):
-        warnings.append(
-            f"SEMA_META_MAX_LEN={meta_max_len} при INPUT=header: строка заголовка "
-            "может быть обрезана прокси (по умолчанию Nginx — 8 КБ на строку)"
-        )
 
     return Config(
         api_key=api_key,
-        cookie_secure=cookie_secure,
-        method=method,
+        api_key_name=values["SEMA_API_KEY_NAME"],
+        subject_name=values["SEMA_SUBJECT_NAME"],
+        meta_name=values["SEMA_META_NAME"],
+        sid_name=values["SEMA_SID_NAME"],
+        ttl_name=values["SEMA_TTL_NAME"],
+        subject_max_len=ints["SEMA_SUBJECT_MAX_LEN"],
+        meta_max_len=ints["SEMA_META_MAX_LEN"],
+        sid_max_len=ints["SEMA_SID_MAX_LEN"],
+        memory_size=ints["SEMA_MEMORY_SIZE"],
+        ttl_default=ints["SEMA_TTL_DEFAULT"],
+        ttl_limit=ints["SEMA_TTL_LIMIT"],
+        port=ints["SEMA_PORT"],
+        log_level=log_level,
+        cookie_secure=cookies["SEMA_COOKIE_SECURE"],
         path=path,
+        method=method,
         input_kind=input_kind,
         output_kind=output_kind,
-        subject_name=names["SEMA_SUBJECT_NAME"],
-        meta_name=names["SEMA_META_NAME"],
-        sid_name=names["SEMA_SID_NAME"],
-        subject_max_len=subject_max_len,
-        meta_max_len=meta_max_len,
-        sid_max_len=sid_max_len,
-        memory_size=memory_size,
-        ttl_default=ttl_default,
-        ttl_limit=ttl_limit,
-        port=port,
-        log_level=log_level,
-        health_path=health_path,
-        metrics_path=metrics_path,
         warnings=tuple(warnings),
     )
