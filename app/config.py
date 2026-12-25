@@ -39,7 +39,7 @@ ALL_ENDPOINTS = ("create", "verify", "forget", "health", "metrics")
 ALLOWED_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "PATCH"})
 ALLOWED_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 INPUT_DEFAULTS = {"create": "header", "verify": "cookie", "forget": "cookie"}
-OUTPUT_DEFAULTS = {"create": "cookie", "verify": "header", "forget": "cookie"}
+OUTPUT_DEFAULTS = {"create": "cookie_and_header", "verify": "cookie_and_header", "forget": "cookie"}
 INPUTS = {
     "create": frozenset({"body_json", "query_string", "header"}),
     "verify": frozenset({"header", "cookie", "query_string", "body_json"}),
@@ -56,8 +56,8 @@ INT_DEFAULTS = {
     "SEMA_SID_MAX_LEN": "43",
     "SEMA_MEMORY_SIZE": "10000",
     "SEMA_PORT": "8080",
-    "SEMA_TTL_DEFAULT": "3600",
-    "SEMA_TTL_LIMIT": "0",
+    "SEMA_TTL_DEFAULT": "300",
+    "SEMA_TTL_LIMIT": "36000",
 }
 PATH_DEFAULTS = {
     "create": "/create",

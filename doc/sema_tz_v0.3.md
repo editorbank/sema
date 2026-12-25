@@ -65,7 +65,7 @@
 | Тип | INPUT/OUTPUT | Описание |
 |---|---|---|
 | `query_string` | INPUT | Параметры из строки запроса: `?X-User=vasya&X-Meta=...` |
-| `body_json` | INPUT/OUTPUT | Параметры в теле запроса/ответа в формате JSON, пример для всех (некоторые могут отсутствовать) параметров: `{"X-Session": "...", "X-Ttl": 3600, "X-User": "vasya", "X-Meta": "..."}` |
+| `body_json` | INPUT/OUTPUT | Параметры в теле запроса/ответа в формате JSON, пример для всех (некоторые могут отсутствовать) параметров: `{"X-Session": "...", "X-Ttl": 300, "X-User": "vasya", "X-Meta": "..."}` |
 | `header` | INPUT/OUTPUT | Параметры через заголовки запроса/ответа |
 | `cookie` | INPUT/OUTPUT | Через куку. Используется только для `sid` и `ttl`; `ttl` кодируется не отдельной кукой, а атрибутом `Max-Age` куки `<SEMA_SID_NAME>`, другие значения этим способом не передаются |
 | `cookie_and_header` | OUTPUT | `sid`, `ttl` через куку, `subject` и `meta` — через заголовки ответа: `<SEMA_SUBJECT_NAME>: <subject>`, `<SEMA_META_NAME>: <meta>` |
@@ -145,7 +145,7 @@
 | `SEMA_COOKIE_SECURE` | `false` | Флаг `Secure` в Set-Cookie |
 | `SEMA_CREATE_INPUT` | `header` | Создание сессии. Тип входных параметров. Допустимые значения: `body_json`, `query_string`, `header` |
 | `SEMA_CREATE_METHOD` | `GET` | Создание сессии. Метод эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_CREATE_OUTPUT` | `cookie` | Создание сессии. Тип выходных параметров. Допустимые значения: `body_json`, `cookie`, `cookie_and_body_json`, `cookie_and_header`, `header` |
+| `SEMA_CREATE_OUTPUT` | `cookie_and_header` | Создание сессии. Тип выходных параметров. Допустимые значения: `body_json`, `cookie`, `cookie_and_body_json`, `cookie_and_header`, `header` |
 | `SEMA_CREATE_PATH` | `/create` | Создание сессии. Путь эндпоинта. Пусто — маршрут не регистрируется |
 | `SEMA_FORGET_INPUT` | `cookie` | Удаление сессий. Тип входных параметров. Допустимые значения: `body_json`, `cookie`, `query_string`, `header` |
 | `SEMA_FORGET_METHOD` | `GET` | Удаление сессий. Метод эндпоинта. Пусто — маршрут не регистрируется |
@@ -162,12 +162,12 @@
 | `SEMA_SID_NAME` | `X-Session` | Имя заголовка/поля с идентификатором сессии |
 | `SEMA_SUBJECT_MAX_LEN` | `256` | Лимит длины subject; больше `0` |
 | `SEMA_SUBJECT_NAME` | `X-User` | Имя поля с логином пользователя |
-| `SEMA_TTL_DEFAULT` | `3600` | Начальный TTL и шаг продления сессии, сек. Должно быть больше `0` и не больше `SEMA_TTL_LIMIT`, если `SEMA_TTL_LIMIT > 0`; иначе — `ConfigError` |
-| `SEMA_TTL_LIMIT` | `0` | Абсолютный потолок жизни сессии от create, сек; `0` — без потолка; отрицательное значение — `ConfigError` |
+| `SEMA_TTL_DEFAULT` | `300` | Начальный TTL и шаг продления сессии, сек. Должно быть больше `0` и не больше `SEMA_TTL_LIMIT`, если `SEMA_TTL_LIMIT > 0`; иначе — `ConfigError` |
+| `SEMA_TTL_LIMIT` | `36000` | Абсолютный потолок жизни сессии от create, сек; `0` — без потолка; отрицательное значение — `ConfigError` |
 | `SEMA_TTL_NAME` | `X-Ttl` | Длительность сессии в секундах. Название параметра. Влияет только на `body_json` и `header`; в куках `ttl` кодируется атрибутом `Max-Age` куки `<SEMA_SID_NAME>`, отдельной куки для `ttl` нет |
 | `SEMA_VERIFY_INPUT` | `cookie` | Проверка сессии. Тип входных параметров. Допустимые значения: `header`, `cookie`, `query_string`, `body_json` |
 | `SEMA_VERIFY_METHOD` | `GET` | Проверка сессий. Метод эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_VERIFY_OUTPUT` | `header` | Проверка сессии. Тип выходных параметров. Допустимые значения: `header`, `body_json`, `cookie_and_header`, `cookie_and_body_json`, `cookie` |
+| `SEMA_VERIFY_OUTPUT` | `cookie_and_header` | Проверка сессии. Тип выходных параметров. Допустимые значения: `header`, `body_json`, `cookie_and_header`, `cookie_and_body_json`, `cookie` |
 | `SEMA_VERIFY_PATH` | `/verify` | Проверка сессий. Путь эндпоинта. Пусто — маршрут не регистрируется |
 
 **Валидация при старте:**

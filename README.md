@@ -8,12 +8,12 @@
     pip install -r requirements.txt
     SEMA_API_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))") python3 -m app.main
 
-Минимальный цикл (дефолтная конфигурация: create INPUT=header/OUTPUT=cookie,
-verify INPUT=cookie/OUTPUT=header, forget INPUT=cookie/OUTPUT=cookie):
+Минимальный цикл (дефолтная конфигурация: create INPUT=header/OUTPUT=cookie_and_header,
+verify INPUT=cookie/OUTPUT=cookie_and_header, forget INPUT=cookie/OUTPUT=cookie):
 
-    # создать сессию (кука X-Session с Max-Age=3600)
+    # создать сессию (кука X-Session с Max-Age=300, заголовки X-User и X-Meta)
     curl -i -c cookies.tmp -H "X-Api-Key: $SEMA_API_KEY" -H "X-User: vasya" -H "X-Meta: hello" http://127.0.0.1:8080/create
-    # проверить сессию (заголовки X-Session, X-Ttl, X-User, X-Meta)
+    # проверить сессию (обновлённая кука X-Session с Max-Age=300, заголовки X-User и X-Meta)
     curl -i -b cookies.tmp -c cookies.tmp -H "X-Api-Key: $SEMA_API_KEY" http://127.0.0.1:8080/verify
     # отозвать сессию (204 + сброс куки)
     curl -i -b cookies.tmp -c cookies.tmp -H "X-Api-Key: $SEMA_API_KEY" http://127.0.0.1:8080/forget

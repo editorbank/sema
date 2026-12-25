@@ -69,7 +69,7 @@ async def create_sid(client, subject="vasya", meta="hello"):
 async def test_full_cycle(client):
     data = await create_session(client)
     sid = data["X-Session"]
-    assert data == {"X-Session": sid, "X-Ttl": 3600, "X-User": "vasya", "X-Meta": "hello"}
+    assert data == {"X-Session": sid, "X-Ttl": 300, "X-User": "vasya", "X-Meta": "hello"}
     assert len(sid) >= 43
 
     r = await client.get("/verify", headers={**HEADERS, "X-Session": sid})
@@ -108,7 +108,7 @@ async def test_custom_api_key_and_field_names():
         r = await c.get("/create", headers={"X-Auth": KEY, "Login": "vasya", "Info": "m"})
         assert r.status == 200
         sid = r.headers["Sid"]
-        assert r.headers["Age"] == "3600"
+        assert r.headers["Age"] == "300"
         assert r.headers["Login"] == "vasya"
         assert r.headers["Info"] == "m"
         r = await c.get("/verify", headers={"X-Auth": KEY, "Sid": sid})
@@ -248,16 +248,16 @@ async def test_create_outputs(output, expect_cookie, expect_body, expect_headers
         if expect_cookie:
             sc = r.headers["Set-Cookie"]
             assert "HttpOnly" in sc and "SameSite=Lax" in sc and "Path=/" in sc
-            assert "Max-Age=3600" in sc
+            assert "Max-Age=300" in sc
             sid = c.session.cookie_jar.filter_cookies(c.make_url("/"))["X-Session"].value
         else:
             sid = body.get("X-Session") or r.headers.get("X-Session")
         assert sid and len(sid) >= 43
         if output == "body_json":
-            assert body == {"X-Session": sid, "X-Ttl": 3600, "X-User": "vasya", "X-Meta": "hello"}
+            assert body == {"X-Session": sid, "X-Ttl": 300, "X-User": "vasya", "X-Meta": "hello"}
         if output == "header":
             assert r.headers["X-Session"] == sid
-            assert r.headers["X-Ttl"] == "3600"
+            assert r.headers["X-Ttl"] == "300"
             assert r.headers["X-User"] == "vasya"
             assert r.headers["X-Meta"] == "hello"
         if output == "cookie_and_header":
@@ -284,13 +284,13 @@ async def test_verify_outputs(output, expect_cookie, expect_body, expect_headers
         body = await r.json() if expect_body else {}
         if output == "header":
             assert r.headers["X-Session"] == sid
-            assert r.headers["X-Ttl"] == "3600"
+            assert r.headers["X-Ttl"] == "300"
             assert r.headers["X-User"] == "vasya"
             assert r.headers["X-Meta"] == "hello"
         elif output == "body_json":
             assert body == data
         elif output == "cookie":
-            assert "Max-Age=3600" in r.headers["Set-Cookie"]
+            assert "Max-Age=300" in r.headers["Set-Cookie"]
             assert body == {}
             assert "X-User" not in r.headers
         elif output == "cookie_and_header":
@@ -413,7 +413,7 @@ async def test_create_absent_meta_is_empty_string():
         r = await c.get("/verify", headers={**HEADERS, "X-Session": sid})
         assert r.status == 200
         assert await r.json() == {
-            "X-Session": sid, "X-Ttl": 3600, "X-User": "vasya", "X-Meta": "",
+            "X-Session": sid, "X-Ttl": 300, "X-User": "vasya", "X-Meta": "",
         }
 
 

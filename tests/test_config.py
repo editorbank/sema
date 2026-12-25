@@ -19,7 +19,7 @@ def base_env(**over):
 
 def test_defaults():
     cfg = load_config(base_env())
-    assert cfg.ttl_default == 3600 and cfg.ttl_limit == 0
+    assert cfg.ttl_default == 300 and cfg.ttl_limit == 36000
     assert cfg.path["create"] == "/create" and cfg.method["verify"] == "GET"
     assert cfg.api_key_name == "X-Api-Key"
     assert cfg.subject_name == "X-User"
@@ -27,7 +27,7 @@ def test_defaults():
     assert cfg.sid_name == "X-Session"
     assert cfg.ttl_name == "X-Ttl"
     assert cfg.input_kind == {"create": "header", "verify": "cookie", "forget": "cookie"}
-    assert cfg.output_kind == {"create": "cookie", "verify": "header", "forget": "cookie"}
+    assert cfg.output_kind == {"create": "cookie_and_header", "verify": "cookie_and_header", "forget": "cookie"}
     assert cfg.sid_max_len == 43 and cfg.subject_max_len == 256 and cfg.meta_max_len == 4096
 
 
@@ -158,8 +158,8 @@ def test_empty_input_output_uses_default():
         SEMA_FORGET_INPUT="", SEMA_FORGET_OUTPUT="",
     ))
     assert cfg.input_kind["create"] == "header"
-    assert cfg.output_kind["create"] == "cookie"
-    assert cfg.output_kind["verify"] == "header"
+    assert cfg.output_kind["create"] == "cookie_and_header"
+    assert cfg.output_kind["verify"] == "cookie_and_header"
     assert cfg.output_kind["forget"] == "cookie"
 
 
