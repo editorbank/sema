@@ -141,14 +141,14 @@
 | `SEMA_API_KEY` | — (обязательна) | API-ключ для create/verify/forget; не менее 32 символов |
 | `SEMA_API_KEY_NAME` | `X-Api-Key` | Имя заголовка с API-ключом |
 | `SEMA_COOKIE_SECURE` | `false` | Флаг `Secure` в Set-Cookie |
-| `SEMA_CREATE_INPUT` | `header` | Создание сессии. Тип входных параметров. Допустимые значения: `header`, `query_string`, `body_json` |
+| `SEMA_CREATE_INPUT` | `header` | Создание сессии. Тип входных параметров. Допустимые значения: `body_json`, `query_string`, `header` |
 | `SEMA_CREATE_METHOD` | `GET` | Создание сессии. Метод эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_CREATE_OUTPUT` | `cookie` | Создание сессии. Тип выходных параметров. Допустимые значения: `header`, `cookie_and_header`, `cookie_and_body_json`, `body_json` |
+| `SEMA_CREATE_OUTPUT` | `cookie` | Создание сессии. Тип выходных параметров. Допустимые значения: `body_json`, `cookie`, `cookie_and_body_json`, `cookie_and_header`, `header` |
 | `SEMA_CREATE_PATH` | `/create` | Создание сессии. Путь эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_FORGET_INPUT` | `cookie` | Удаление сессий. Тип входных параметров. Допустимые значения: `header`, `cookie`, `query_string`, `body_json` |
+| `SEMA_FORGET_INPUT` | `cookie` | Удаление сессий. Тип входных параметров. Допустимые значения: `body_json`, `cookie`, `query_string`, `header` |
 | `SEMA_FORGET_METHOD` | `GET` | Удаление сессий. Метод эндпоинта. Пусто — маршрут не регистрируется |
 | `SEMA_FORGET_PATH` | `/forget` | Удаление сессий. Путь эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_FORGET_OUTPUT` | `cookie` | Удаление сессий. Тип выходных параметров. Допустимые значения: `none`, `cookie` |
+| `SEMA_FORGET_OUTPUT` | `cookie` | Удаление сессий. Тип выходных параметров. Допустимые значения: `cookie`, `none` |
 | `SEMA_HEALTH_PATH` | `/health` | Путь health-check. Пусто — маршрут не регистрируется |
 | `SEMA_LOG_LEVEL` | `INFO` | Уровень логирования: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `SEMA_MEMORY_SIZE` | `10000` | Максимальное число сессий в памяти; больше `0` |
