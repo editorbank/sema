@@ -1,7 +1,7 @@
 # Техническое задание на сервис управления сессиями «SeMa» (Session Manager)
 
-**Версия документа:** 0.2
-**Дата:** 2026-12-22
+**Версия документа:** 0.3
+**Дата:** 2026-12-25
 
 ## 1. Общие сведения
 
@@ -27,9 +27,9 @@
 
 Тела ошибок — JSON `{"error": "<bad_request|unauthorized|not_found|method_not_allowed|internal>"}`, `Content-Type: application/json`.
 
-**Порядок проверок:** путь → метод → `X-Api-Key` → синтаксис и лимиты параметров → хранилище.
+**Порядок проверок:** путь → метод → API ключ → синтаксис и лимиты параметров → хранилище.
 
-**Общая архитектура.** Один aiohttp-процесс. Хранилище: встроенный кэш в памяти процесса, единственный экземпляр. Конфигурация читается из окружения один раз при старте; фатальные ошибки конфигурации завершают процесс с кодом `2`. Эндпоинты: три рабочих (create, verify, forget) и два служебных (health, metrics). URI всех эндпоинтов задаются в переменных окружения `SEMA_*_PATH`. Методы служебных эндпоинтов всегда `GET`. Рабочие эндпоинты принимают запросы методом из переменных окружения `SEMA_*_METHOD`. Все пути и методы настраиваются при старте приложения и в процессе работы не меняются. Параметры рабочие методы могут получать из HTTP-заголовков, cookie, строки запроса (query string) и тела запроса (JSON). Источник входных данных задаётся переменной `SEMA_*_INPUT` со значениями `header`, `cookie`, `query_string`, `body_json`. Для выходных параметров — `SEMA_*_OUTPUT` со значениями `header`, `cookie`, `body_json`, `cookie_and_header`, `cookie_and_body_json`.
+**Общая архитектура.** Один aiohttp-процесс. Хранилище: встроенный кэш в памяти процесса, единственный экземпляр. Конфигурация читается из окружения один раз при старте; фатальные ошибки конфигурации завершают процесс с кодом `2`. Эндпоинты: три рабочих (create, verify, forget) и два служебных (health, metrics). URI всех эндпоинтов задаются в переменных окружения `SEMA_*_PATH`. Методы служебных эндпоинтов всегда `GET`. Рабочие эндпоинты принимают запросы методом из переменных окружения `SEMA_*_METHOD`. Все пути и методы настраиваются при старте приложения и в процессе работы не меняются. Рабочие эндпоинты могут получать параметры из заголовков, куки (cookie), строки запроса (query string) и тела запроса (JSON). Источник входных данных задаётся переменной `SEMA_*_INPUT` со значениями `header`, `cookie`, `query_string`, `body_json`. Для выходных параметров — `SEMA_*_OUTPUT` со значениями `header`, `cookie`, `body_json`, `cookie_and_header`, `cookie_and_body_json`.
 
 ## 2. Эндпоинты и API
 
@@ -50,64 +50,68 @@
 | subject | `SEMA_SUBJECT_NAME` | Идентификатор пользователя |
 | meta | `SEMA_META_NAME` | Метаинформация пользователя |
 | sid | `SEMA_SID_NAME` | Идентификатор сессии |
+| ttl | `SEMA_TTL_NAME` | Длительность сессии в секундах |
 
 **Вход/Выход по эндпоинтам**
 
 | Эндпоинт | INPUT | OUTPUT | Описание |
 |---|---|---|---|
-| create | subject, meta | sid | Создание сессии |
-| verify | sid | sid, subject, meta | Проверка сессии |
-| forget | sid | sid | Завершение сессии |
+| create | subject, meta | sid, ttl, subject, meta | Создание сессии |
+| verify | sid | sid, ttl, subject, meta | Проверка сессии |
+| forget | sid | - | Завершение сессии, при `SEMA_FORGET_OUTPUT`=`cookie` - удаление/сброс куки |
 
 **Типы обработки параметров**
 
 | Тип | INPUT/OUTPUT | Описание |
 |---|---|---|
 | `query_string` | INPUT | Параметры из строки запроса: `?subject=vasya&meta=...` |
-| `body_json` | INPUT/OUTPUT | Параметры в теле запроса/ответа в формате JSON |
-| `header` | INPUT/OUTPUT | Параметры через HTTP-заголовки запроса/ответа |
-| `cookie` | INPUT/OUTPUT | Через заголовок запроса `Cookie` и ответный `Set-Cookie` |
-| `cookie_and_header` | OUTPUT | `sid` через `Set-Cookie`, subject и meta — через заголовки ответа: `X-Remote-User: <subject>`, `X-Session-Meta: <meta>` |
-| `cookie_and_body_json` | OUTPUT | `sid` через `Set-Cookie`, subject и meta — в теле ответа в формате JSON |
+| `body_json` | INPUT/OUTPUT | Параметры в теле запроса/ответа в формате JSON: `{"subject":"vasya","meta":"..."}` |
+| `header` | INPUT/OUTPUT | Параметры через заголовки запроса/ответа |
+| `cookie` | INPUT/OUTPUT | Через куку. Используется только для `sid` и `ttl`, другие значения этим способом не передаются |
+| `cookie_and_header` | OUTPUT | `sid`, `ttl` через куку, `subject` и `meta` — через заголовки ответа: `<SEMA_SUBJECT_NAME>: <subject>`, `<SEMA_META_NAME>: <meta>` |
+| `cookie_and_body_json` | OUTPUT | `sid`, `ttl` через куку, `subject` и `meta` — в теле ответа в формате JSON |
 
-> **Примечание.** Для `cookie_and_header` meta передаётся заголовком `X-Session-Meta`. При не-ASCII значениях meta заголовок может быть отклонён Nginx; ответственность за допустимость значений лежит на доверенном инициаторе.
+> **Примечание.** Для типов обработки `header` и `cookie_and_header` значение `meta` передаётся в заголовке из переменной `SEMA_META_NAME`. При не-ASCII значениях `meta` заголовок может быть отклонён Nginx; ответственность за допустимость значений лежит на доверенном инициаторе.
 
 **Правила маршрутизации.** Маршрут регистрируется, если путь не пуст и начинается с `/`. Запрос к незарегистрированному пути — `404`. Одинаковые пути активных маршрутов — `ConfigError`.
 
-**Аутентификация вызовов.** Эндпоинты create, verify, forget требуют заголовок `X-Api-Key` со значением `SEMA_API_KEY`; сравнение в константное время. Health-check и metrics ключ не требуют.
+**Аутентификация вызовов.** Эндпоинты create, verify, forget требуют наличия заголовка из переменной `SEMA_API_KEY_NAME` со значением `SEMA_API_KEY`; сравнение в константное время. Health-check и metrics ключ не требуют.
 
-**Разбор тела.** Тело — JSON с `Content-Type: application/json` (или `+json`). Невалидный JSON или неверный тип непустого тела — `400`. Пустое тело допустимо. Значения из тела имеют приоритет над значениями из query string по совпадающим ключам; неизвестные поля игнорируются. Все лимиты длины измеряются в символах Unicode.
+**Разбор тела.** Тело — JSON с `Content-Type: application/json` (или `+json`). Невалидный JSON или неверный тип непустого тела — `400`. Пустое тело допустимо. Неизвестные поля игнорируются. Все лимиты длины измеряются в символах Unicode.
+
+**Формат куки.** При установке/обновлении куки добавляется заголовок `Set-Cookie: <SEMA_SID_NAME>=<sid>; Max-Age=<ttl>; HttpOnly; SameSite=Lax; Path=/`; при сбросе/удалении: `Set-Cookie: <SEMA_SID_NAME>=""; Max-Age=0; HttpOnly; SameSite=Lax; Path=/`. Флаг `Secure` включается переменной `SEMA_COOKIE_SECURE`; `Domain` не задаётся — кука host-only. Формат установки применяется в create и verify; формат сброса — в verify (на 401) и forget.
 
 ### create
 
 - `subject` обязателен, строка, непустой (значение только из пробелов считается пустым), имя поля — `SEMA_SUBJECT_NAME`, длина ≤ `SEMA_SUBJECT_MAX_LEN`.
 - `meta` — имя поля `SEMA_META_NAME`, необязательна, строка (при отсутствии — `""`), длина ≤ `SEMA_META_MAX_LEN`; сохраняется и отдаётся как есть (SeMa её не разбирает). Нестроковые `subject`/`meta` (включая `null` в JSON) — `400`, без приведения к пустой строке.
 - `sid` генерируется как `secrets.token_urlsafe(32)` (43 символа, 256 бит энтропии); при коллизии — повторная генерация. `sid` никогда не усекается под `SEMA_SID_MAX_LEN`: значение меньше 43 отвергается при старте (`ConfigError`, см. раздел 4).
-- При `OUTPUT=body_json`: ответ `200 {"<SEMA_SID_NAME>": "<значение_sid>", "expires_in": <эффективный ttl, сек>}`.
-- При `OUTPUT=cookie`: заголовок `Set-Cookie: <sid>=<значение_sid>; Max-Age=<expires_in>; HttpOnly; SameSite=Lax; Path=/` (флаг `Secure` включается переменной `SEMA_COOKIE_SECURE`; `Domain` не задаётся — cookie host-only).
-- При `OUTPUT=header`: `sid` передаётся в заголовке `SEMA_SID_NAME: <sid>`; `expires_in` не возвращается.
-- При `OUTPUT=cookie_and_*`: `sid` — в `Set-Cookie`, остальное — по типу (для create применимо только `cookie_and_header` со значением `expires_in` в одноимённом заголовке).
+- `ttl` устанавливается из переменной `SEMA_TTL_DEFAULT`.
+- При `OUTPUT=body_json`: ответ `200`, `sid`, `ttl`, `subject`, `meta` в теле в формате JSON.
+- При `OUTPUT=header`: `sid`, `ttl`, `subject`, `meta` передаются каждый в своём заголовке `<SEMA_*_NAME>: <*>`.
+- При `OUTPUT=cookie_and_header`: `sid` и `ttl` идут через куку, `subject`, `meta` в заголовках.
+- При `OUTPUT=cookie_and_body_json`: `sid` и `ttl` идут через куку, `subject`, `meta` в теле в формате JSON.
 
 ### verify
 
 - Длина `sid` сверх `SEMA_SID_MAX_LEN` или несоответствие формату `^[A-Za-z0-9_-]+$` — `400`.
 - Пустое значение параметра `sid` (независимо от INPUT) — `401`.
 - На ответе `200`:
-  - всегда устанавливается `X-Remote-User: <subject>` — для удобства `auth_request_set` в Nginx;
-  - при `OUTPUT=header` — только `X-Remote-User` (meta потребителю недоступна);
-  - при `OUTPUT=body_json` — `{"<SEMA_SUBJECT_NAME>": "...", "<SEMA_META_NAME>": "..."}` и `X-Remote-User`;
-  - при `OUTPUT=cookie_and_header` — дополнительно `X-Session-Meta: <meta>`;
-  - при `OUTPUT=cookie_and_body_json` — `sid` в `Set-Cookie`, subject и meta в теле JSON.
+  - при `OUTPUT=header` — устанавливаются заголовки для `sid`, `ttl`, `subject`, `meta` по формату: `<SEMA_*_NAME>: <*>`;
+  - при `OUTPUT=body_json` — `sid`, `ttl`, `subject`, `meta` в теле в формате JSON;
+  - при `OUTPUT=cookie` — `sid` с продлённым `ttl` идёт через куку, `subject`, `meta` не передаются;
+  - при `OUTPUT=cookie_and_header` — `sid` и `ttl` идут через куку, а для `subject`, `meta` устанавливаются заголовки;
+  - при `OUTPUT=cookie_and_body_json` — `sid` и `ttl` идут через куку, а `subject` и `meta` в теле JSON.
 - Продление TTL: `expires_at = min(now + SEMA_TTL_DEFAULT, created_at + SEMA_TTL_LIMIT)`; при `SEMA_TTL_LIMIT = 0` потолок не применяется. `created_at` при продлении не меняется; операция `extend` сохраняет позицию LRU. Если абсолютный потолок уже пройден — `401` с удалением записи.
-- Cookie: при `OUTPUT=cookie_and_*` на ответе `200` включённая cookie перевыставляется с `Max-Age`, равным новому оставшемуся TTL; на ответе `401` отправляется `Set-Cookie` с истечением (`Max-Age=0`), чтобы браузер удалил куку.
+- При `OUTPUT=cookie*` на ответе `200` включённая кука обновляется с `Max-Age`, равным новому оставшемуся TTL; на ответе `401` отправляется сброс куки, чтобы браузер удалил куку.
 - Промах, истечение, некорректный формат или отсутствие `sid` → `401`.
 
 ### forget
 
-- `sid` берётся из выбранного источника INPUT (`body_json`, `query_string`, `header`, `cookie`): при `body_json` — из тела `{"<SEMA_SID_NAME>": "<значение_sid>"}`, при `query_string` — из строки запроса, при `header` — из заголовка `SEMA_SID_NAME`, при `cookie` — из cookie с именем `SEMA_SID_NAME`.
+- `sid` берётся из выбранного источника INPUT (`body_json`, `query_string`, `header`, `cookie`): при `body_json` — из тела `{"<SEMA_SID_NAME>": "<sid>"}`, при `query_string` — из строки запроса, при `header` — из заголовка `SEMA_SID_NAME`, при `cookie` — из cookie с именем `SEMA_SID_NAME`.
 - Несоответствие формату `^[A-Za-z0-9_-]+$`, нестроковое значение или длина сверх `SEMA_SID_MAX_LEN` — `400`.
 - Пустое/отсутствующее значение `sid` (включая пустую куку при `INPUT=cookie`) и `sid`, не найденный в хранилище, — всегда `204` (идемпотентный отзыв).
-- При `SEMA_FORGET_OUTPUT=cookie` ответ `204` добавляет сброс cookie `sid`: `Set-Cookie: <SEMA_SID_NAME>=""; Max-Age=0; HttpOnly; SameSite=Lax; Path=/` (флаг `Secure` по `SEMA_COOKIE_SECURE`), чтобы браузер удалил cookie.
+- При `SEMA_FORGET_OUTPUT=cookie` ответ `204` добавляет сброс куки `sid`, чтобы браузер удалил куку.
 
 > **Примечание.** Пустое значение `sid` обрабатывается по-разному: verify — `401`, forget — `204`. Расхождение осознанное: verify сигнализирует о невалидной сессии (промах аутентификации), forget идемпотентен даже при пустой или уже удалённой куке.
 
@@ -134,11 +138,12 @@
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `SEMA_API_KEY` | — (обязательна) | Ключ create/verify/forget; не менее 32 символов |
+| `SEMA_API_KEY` | — (обязательна) | API-ключ для create/verify/forget; не менее 32 символов |
+| `SEMA_API_KEY_NAME` | `X-Api-Key` | Имя заголовка с API-ключом |
 | `SEMA_COOKIE_SECURE` | `false` | Флаг `Secure` в Set-Cookie |
-| `SEMA_CREATE_INPUT` | `header` | Создание сессии. Тип входных параметров. Допустимые значения: `header`, `cookie`, `query_string`, `body_json` |
+| `SEMA_CREATE_INPUT` | `header` | Создание сессии. Тип входных параметров. Допустимые значения: `header`, `query_string`, `body_json` |
 | `SEMA_CREATE_METHOD` | `GET` | Создание сессии. Метод эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_CREATE_OUTPUT` | `cookie` | Создание сессии. Тип выходных параметров. Допустимые значения: `header`, `cookie`, `body_json` |
+| `SEMA_CREATE_OUTPUT` | `cookie` | Создание сессии. Тип выходных параметров. Допустимые значения: `header`, `cookie_and_header`, `cookie_and_body_json`, `body_json` |
 | `SEMA_CREATE_PATH` | `/create` | Создание сессии. Путь эндпоинта. Пусто — маршрут не регистрируется |
 | `SEMA_FORGET_INPUT` | `cookie` | Удаление сессий. Тип входных параметров. Допустимые значения: `header`, `cookie`, `query_string`, `body_json` |
 | `SEMA_FORGET_METHOD` | `GET` | Удаление сессий. Метод эндпоинта. Пусто — маршрут не регистрируется |
@@ -148,37 +153,39 @@
 | `SEMA_LOG_LEVEL` | `INFO` | Уровень логирования: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `SEMA_MEMORY_SIZE` | `10000` | Максимальное число сессий в памяти; больше `0` |
 | `SEMA_META_MAX_LEN` | `4096` | Лимит длины meta; больше `0` |
-| `SEMA_META_NAME` | `meta` | Имя поля с метаинформацией пользователя |
+| `SEMA_META_NAME` | `X-Meta` | Имя поля с метаинформацией пользователя |
 | `SEMA_METRICS_PATH` | `/metrics` | Путь метрик Prometheus; пусто — маршрут и учёт метрик отключены |
 | `SEMA_PORT` | `8080` | Порт прослушивания; больше `0` |
-| `SEMA_SID_MAX_LEN` | `64` | Лимит длины идентификатора сессии в символах Unicode; не менее `43` (длина генерируемого `sid`, усечение не допускается) |
+| `SEMA_SID_MAX_LEN` | `43` | Лимит длины идентификатора сессии в символах Unicode; не менее `43` (длина генерируемого `sid`, усечение не допускается) |
 | `SEMA_SID_NAME` | `X-Session` | Имя заголовка/поля с идентификатором сессии |
 | `SEMA_SUBJECT_MAX_LEN` | `256` | Лимит длины subject; больше `0` |
-| `SEMA_SUBJECT_NAME` | `subject` | Имя поля с логином пользователя |
+| `SEMA_SUBJECT_NAME` | `X-User` | Имя поля с логином пользователя |
 | `SEMA_TTL_DEFAULT` | `3600` | Начальный TTL и шаг продления сессии, сек. Должно быть больше `0` и не больше `SEMA_TTL_LIMIT`, если `SEMA_TTL_LIMIT > 0`; иначе — `ConfigError` |
 | `SEMA_TTL_LIMIT` | `0` | Абсолютный потолок жизни сессии от create, сек; `0` — без потолка; отрицательное значение — `ConfigError` |
+| `SEMA_TTL_NAME` | `X-Ttl` | Длительность сессии в секундах. Название параметра. Влияет только на `body_json` и `header`, в куках имя параметра всегда будет `Max-Age` |
 | `SEMA_VERIFY_INPUT` | `cookie` | Проверка сессии. Тип входных параметров. Допустимые значения: `header`, `cookie`, `query_string`, `body_json` |
 | `SEMA_VERIFY_METHOD` | `GET` | Проверка сессий. Метод эндпоинта. Пусто — маршрут не регистрируется |
-| `SEMA_VERIFY_OUTPUT` | `header` | Проверка сессии. Тип выходных параметров. Допустимые значения: `header`, `body_json`, `cookie_and_header`, `cookie_and_body_json` |
+| `SEMA_VERIFY_OUTPUT` | `header` | Проверка сессии. Тип выходных параметров. Допустимые значения: `header`, `body_json`, `cookie_and_header`, `cookie_and_body_json`, `cookie` |
 | `SEMA_VERIFY_PATH` | `/verify` | Проверка сессий. Путь эндпоинта. Пусто — маршрут не регистрируется |
 
 **Валидация при старте:**
 
 - логические значения — `1/true/yes/on` и `0/false/no/off` без учёта регистра; любое другое значение — `ConfigError`;
-- числовые переменные — только десятичные целые; нулевые и отрицательные TTL (`SEMA_TTL_DEFAULT`), `SEMA_MEMORY_SIZE` ≤ 0, `SEMA_PORT` ≤ 0, `SEMA_TTL_LIMIT` < 0, `SEMA_SID_MAX_LEN` < 43 — `ConfigError` (при `SEMA_SID_MAX_LEN < 43` сгенерированный `sid` длиной 43 символа не усекается во избежание потери энтропии);
+- числовые переменные — только десятичные целые; нулевые и отрицательные TTL (`SEMA_TTL_DEFAULT`), `SEMA_MEMORY_SIZE` ≤ 0, `SEMA_PORT` ≤ 0, `SEMA_TTL_LIMIT` < 0, `SEMA_SID_MAX_LEN` < 43 — `ConfigError` (не менее 43 — длина генерируемого `sid` в кодировке Base64 для URL, усечение не допускается);
 - `SEMA_API_KEY` короче 32 символов — `ConfigError`;
-- `SEMA_SUBJECT_NAME`, `SEMA_META_NAME` и `SEMA_SID_NAME` обязаны быть непустыми, различны и не совпадать с `X-Api-Key`, `X-Remote-User`, `X-Session-Meta`, `expires_in`, `session` — иначе `ConfigError`;
+- `SEMA_*_NAME` обязаны быть непустыми и различаться между собой — иначе `ConfigError`;
+- значение `SEMA_SID_NAME` не должно совпадать с зарезервированными атрибутами куки (как минимум Max-Age, Expires, Path, Domain, Secure, HttpOnly, SameSite);
 - непустой путь обязан начинаться с `/`; одинаковые пути активных маршрутов — `ConfigError`;
 - значения `SEMA_*_INPUT` и `SEMA_*_OUTPUT` вне допустимых перечней — `ConfigError`;
 - `SEMA_TTL_LIMIT > 0` и `SEMA_TTL_DEFAULT > SEMA_TTL_LIMIT` — `ConfigError` (процесс завершается с кодом `2`; никаких «тихих» уменьшений TTL не выполняется).
 
-**Предупреждения при старте:** режим `memory` с одним экземпляром (сессии не переживают рестарт и не разделяются между репликами).
+**Предупреждения при старте:** режим `memory` с одним экземпляром (сессии не переживают рестарт и не разделяются между репликами); `SEMA_*_INPUT`=`body_json` при `SEMA_*_METHOD`=`GET` — предупреждение.
 
 ## 5. Безопасность
 
 - SeMa не публикуется наружу; только кластерная сеть. Транспорт — HTTP внутри контура; TLS — по той же схеме, что для LDAP (сертификаты кластерной CA), при размещении за общим ingress.
 - Сессия не содержит пароля и не ссылается на него; пароль передаётся только в другой сервис аутентификации и авторизации.
-- `meta` — произвольный текст от доверенного инициатора; SeMa не гарантирует чистоту значений; раскладку в заголовки выполняет Nginx (доверенная зона, перезапись заголовков). Не-ASCII значения в заголовках `X-Remote-User` и `X-Session-Meta` могут быть отклонены Nginx — ответственность за допустимость значений на инициаторе (см. раздел 11).
+- `meta` — произвольный текст от доверенного инициатора; SeMa не гарантирует чистоту значений; раскладку в заголовки выполняет Nginx (доверенная зона, перезапись заголовков). Не-ASCII значения в заголовках из переменных `SEMA_SUBJECT_NAME` и `SEMA_META_NAME` могут быть отклонены Nginx — ответственность за допустимость значений на инициаторе (см. раздел 11).
 - Логирование: `sid` — только первые 8 символов.
 
 ## 6. Наблюдаемость
@@ -201,12 +208,11 @@
 | `app/storage/base.py` | интерфейс хранилища |
 | `app/storage/memory.py` | TTL+LRU кэш с сублинейной очисткой истёкших (единственный экземпляр) |
 | `app/handlers/create.py` | эндпоинт create, проверка ключей |
-| `app/handlers/verify.py` | эндпоинт verify, продление TTL, перевыставление cookie |
+| `app/handlers/verify.py` | эндпоинт verify, продление TTL, обновление куки |
 | `app/handlers/forget.py` | эндпоинт forget, идемпотентное удаление |
 | `app/handlers/health.py`, `metrics.py` | служебные обработчики |
 | `app/metrics.py` | счётчики и рендер Prometheus |
 | `tests/`, `tools/` | автотесты и нагрузочные генераторы |
-
 
 ## 8. Производительность
 
@@ -223,7 +229,7 @@
 ## 10. Тестирование
 
 - Юнит- и интеграционные тесты: `pytest tests/`; конфигурация — `tests/pytest.ini`, `asyncio_mode = auto`.
-- Покрытие: API всех эндпоинтов, TTL/продление/`SEMA_TTL_LIMIT`, отзыв и идемпотентность forget, ключи (`401`), LRU-вытеснение, валидация конфигурации (`ConfigError` при `SEMA_TTL_DEFAULT > SEMA_TTL_LIMIT`), все значения `SEMA_*_INPUT`/`SEMA_*_OUTPUT`, включая комбинированные, health/metrics.
+- Покрытие: API всех эндпоинтов, TTL/продление/`SEMA_TTL_LIMIT`, отзыв и идемпотентность forget, ключи (`401`), LRU-вытеснение, валидация конфигурации (`ConfigError` при `SEMA_TTL_DEFAULT > SEMA_TTL_LIMIT`), все значения `SEMA_*_INPUT`/`SEMA_*_OUTPUT`, включая комбинированные, предупреждения `GET` + `body_json`, health/metrics.
 - Контейнерные smoke-сценарии: `test_*.sh` (podman/docker).
 
 ## 11. Отступления и открытые вопросы
@@ -231,9 +237,10 @@
 Принятые ограничения:
 
 1. LRU-вытеснение при переполнении может завершить сессию раньше TTL.
-2. Заголовки `X-Remote-*` — доверенная зона Nginx; клиенты не могут подменить их в обход Nginx.
+2. Заголовки из переменных `SEMA_*_NAME` — доверенная зона Nginx; клиенты не могут подменить их в обход Nginx.
 3. SeMa — критический путь входа в контур: недоступность verify блокирует вход для всех потребителей; мониторинг и алертинг на SeMa обязательны.
 4. Создание сессий возможно только доверенными сервисами-инициаторами: владелец `SEMA_API_KEY` может создать сессию для любого subject.
 5. Состав `subject` и `meta` не валидируется SeMa; не-ASCII значения могут быть отклонены Nginx при раскладке заголовков — ответственность на инициаторе.
+6. При `SEMA_*_INPUT=body_json` не рекомендуется метод GET: часть клиентов и прокси отбрасывает тело GET-запроса, а кэширующие посредники могут кэшировать ответы на GET независимо от тела. Для `body_json` предпочтителен POST.
 
 *Конец документа.*
