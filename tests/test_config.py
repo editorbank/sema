@@ -1,4 +1,4 @@
-"""Валидация конфигурации (ТЗ 0.3, раздел 4)."""
+"""Валидация конфигурации (ТЗ 1.0, раздел 4)."""
 from __future__ import annotations
 
 import os, sys
@@ -66,6 +66,34 @@ def test_duplicate_paths_is_config_error():
         load_config(base_env(SEMA_CREATE_PATH="/s", SEMA_VERIFY_PATH="/s"))
     with pytest.raises(ConfigError):
         load_config(base_env(SEMA_HEALTH_PATH="/metrics"))
+
+
+def test_same_path_different_methods_allowed():
+    cfg = load_config(base_env(
+        SEMA_CREATE_PATH="/session", SEMA_CREATE_METHOD="POST",
+        SEMA_VERIFY_PATH="/session", SEMA_VERIFY_METHOD="PUT",
+        SEMA_FORGET_PATH="/session", SEMA_FORGET_METHOD="DELETE",
+    ))
+    assert cfg.path["create"] == cfg.path["verify"] == cfg.path["forget"] == "/session"
+    assert (cfg.method["create"], cfg.method["verify"], cfg.method["forget"]) == (
+        "POST", "PUT", "DELETE",
+    )
+
+
+@pytest.mark.parametrize("over", [
+    {"SEMA_CREATE_PATH": "/s", "SEMA_CREATE_METHOD": "POST",
+     "SEMA_VERIFY_PATH": "/s", "SEMA_VERIFY_METHOD": "POST"},
+    {"SEMA_CREATE_PATH": "/health", "SEMA_CREATE_METHOD": "GET"},
+    {"SEMA_VERIFY_PATH": "/metrics", "SEMA_VERIFY_METHOD": "GET"},
+])
+def test_same_path_and_method_is_config_error(over):
+    with pytest.raises(ConfigError):
+        load_config(base_env(**over))
+
+
+def test_same_path_as_service_with_different_method_allowed():
+    cfg = load_config(base_env(SEMA_CREATE_PATH="/health", SEMA_CREATE_METHOD="POST"))
+    assert cfg.method["create"] == "POST"
 
 
 def test_bad_method_is_config_error():

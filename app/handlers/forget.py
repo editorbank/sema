@@ -1,4 +1,4 @@
-"""Эндпоинт forget (ТЗ 0.3)."""
+"""Эндпоинт forget (ТЗ 1.0)."""
 from __future__ import annotations
 
 from aiohttp import web

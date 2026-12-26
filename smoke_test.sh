@@ -34,7 +34,7 @@ echo "-------- Forget last --------"
 $call_curl -H "X-Api-Key: ${SEMA_API_KEY}" http://127.0.0.1:8080/forget
 
 echo "-------- Forget undefined --------"
-$call_curl -H "X-Api-Key: ${SEMA_API_KEY}" http://127.0.0.1:8080/forget -H "Cookie: X-Session=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;"
+$call_curl -H "X-Api-Key: ${SEMA_API_KEY}" http://127.0.0.1:8080/forget -H "Cookie: X-Session=____________UNREGISTRED_SESSION____________;"
 
 echo "-------- Verify undefined --------"
 $call_curl -H "X-Api-Key: ${SEMA_API_KEY}" http://127.0.0.1:8080/verify && exit 1 || true

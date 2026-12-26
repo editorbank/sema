@@ -1,4 +1,4 @@
-"""Интеграционные тесты API (ТЗ 0.3)."""
+"""Интеграционные тесты API (ТЗ 1.0)."""
 from __future__ import annotations
 
 import json, os, sys
@@ -20,7 +20,7 @@ HEADERS = {"X-Api-Key": KEY}
 
 
 @asynccontextmanager
-async def start_app(over=None, clock=None):
+async def start_app(over=None, clock=lambda: 1000.0):
     cfg = load_config({
         "SEMA_API_KEY": KEY,
         "SEMA_CREATE_INPUT": "header",
@@ -32,8 +32,7 @@ async def start_app(over=None, clock=None):
         **(over or {}),
     })
     app = make_app(cfg)
-    if clock is not None:
-        app["clock"] = clock
+    app["clock"] = clock
     async with TestClient(TestServer(app)) as client:
         yield client
 
@@ -123,6 +122,37 @@ async def test_unknown_path(client):
 
 async def test_wrong_method(client):
     assert (await client.post("/verify", headers=HEADERS)).status == 405
+
+
+async def test_same_path_with_different_methods():
+    over = {
+        "SEMA_CREATE_PATH": "/session", "SEMA_CREATE_METHOD": "POST",
+        "SEMA_VERIFY_PATH": "/session", "SEMA_VERIFY_METHOD": "PUT",
+        "SEMA_FORGET_PATH": "/session", "SEMA_FORGET_METHOD": "DELETE",
+    }
+    async with start_app(over) as c:
+        r = await c.post("/session", headers={**HEADERS, "X-User": "vasya"})
+        assert r.status == 200
+        sid = (await r.json())["X-Session"]
+
+        r = await c.put("/session", headers={**HEADERS, "X-Session": sid})
+        assert r.status == 200
+        assert (await r.json())["X-User"] == "vasya"
+
+        r = await c.delete("/session", headers={**HEADERS, "X-Session": sid})
+        assert r.status == 204
+
+        r = await c.get("/session", headers=HEADERS)
+        assert r.status == 405
+        assert await r.json() == {"error": "method_not_allowed"}
+
+        text = await (await c.get("/metrics")).text()
+        assert 'sema_requests_total{code="200",kind="create"} 1' in text
+        assert 'sema_requests_total{code="200",kind="verify"} 1' in text
+        assert 'sema_requests_total{code="204",kind="forget"} 1' in text
+        assert 'sema_requests_total{code="405",kind="other"} 1' in text
+        assert "sema_verify_hits_total 1" in text
+        assert "sema_forget_total 1" in text
 
 
 async def test_bad_sid_format(client):
@@ -230,6 +260,14 @@ async def test_ttl_extension_and_limit():
         r = await c.get("/verify", headers={**HEADERS, "X-Session": sid})
         assert r.status == 401
         assert "sema_sessions_active 0" in await (await c.get("/metrics")).text()
+
+
+async def test_verify_ttl_not_reduced_by_float_rounding():
+    async with start_app(clock=lambda: 724.004) as c:
+        data = await create_session(c)
+        r = await c.get("/verify", headers={**HEADERS, "X-Session": data["X-Session"]})
+        assert r.status == 200
+        assert (await r.json())["X-Ttl"] == 300
 
 
 @pytest.mark.parametrize("output, expect_cookie, expect_body, expect_headers", [

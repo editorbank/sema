@@ -1,4 +1,4 @@
-"""Загрузка и валидация конфигурации из переменных окружения (раздел 4 ТЗ 0.3)."""
+"""Загрузка и валидация конфигурации из переменных окружения (раздел 4 ТЗ 1.0)."""
 from __future__ import annotations
 
 import os
@@ -158,18 +158,11 @@ def load_config(env: dict[str, str] | None = None) -> Config:
     cookies = {name: bool_var(name) for name in BOOL_VARS}
 
     path: dict[str, str | None] = {}
-    active_paths: set[str] = set()
     for endpoint in ALL_ENDPOINTS:
         val = raw(f"SEMA_{endpoint.upper()}_PATH", PATH_DEFAULTS[endpoint])
-        if val:
-            if not val.startswith("/"):
-                raise ConfigError(f"SEMA_{endpoint.upper()}_PATH: путь должен начинаться с /")
-            if val in active_paths:
-                raise ConfigError(f"SEMA_{endpoint.upper()}_PATH: путь {val!r} уже используется")
-            active_paths.add(val)
-            path[endpoint] = val
-        else:
-            path[endpoint] = None
+        if val and not val.startswith("/"):
+            raise ConfigError(f"SEMA_{endpoint.upper()}_PATH: путь должен начинаться с /")
+        path[endpoint] = val or None
 
     method: dict[str, str | None] = {}
     for endpoint in WORKING_ENDPOINTS:
@@ -180,6 +173,19 @@ def load_config(env: dict[str, str] | None = None) -> Config:
             method[endpoint] = val
         else:
             raise ConfigError(f"SEMA_{endpoint.upper()}_METHOD: недопустимый метод {val!r}")
+
+    active_routes: set[tuple[str, str]] = set()
+    for endpoint in ALL_ENDPOINTS:
+        p = path[endpoint]
+        if p is None:
+            continue
+        m = "GET" if endpoint in ("health", "metrics") else method[endpoint]
+        if m is None:
+            continue
+        route = (m, p)
+        if route in active_routes:
+            raise ConfigError(f"SEMA_{endpoint.upper()}: маршрут {m} {p!r} уже используется")
+        active_routes.add(route)
 
     input_kind: dict[str, str] = {}
     output_kind: dict[str, str] = {}

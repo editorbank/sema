@@ -1,5 +1,7 @@
-"""Эндпоинт verify (ТЗ 0.3)."""
+"""Эндпоинт verify (ТЗ 1.0)."""
 from __future__ import annotations
+
+import math
 
 from aiohttp import web
 
@@ -57,16 +59,21 @@ async def handle(request: web.Request) -> web.Response:
         return _unauthorized(request, metrics, True)
 
     created_at = rec["created_at"]
-    if cfg.ttl_limit > 0 and now >= created_at + cfg.ttl_limit:
+    cap = created_at + cfg.ttl_limit if cfg.ttl_limit > 0 else None
+    if cap is not None and now >= cap:
         storage.delete(sid)
         return _unauthorized(request, metrics, True)
 
     new_expires = now + cfg.ttl_default
-    if cfg.ttl_limit > 0:
-        new_expires = min(new_expires, created_at + cfg.ttl_limit)
+    if cap is not None:
+        new_expires = min(new_expires, cap)
     storage.extend(sid, new_expires)
 
-    remaining = max(1, int(new_expires - now))
+    remaining = cfg.ttl_default
+    if cap is not None:
+        left = cap - now
+        remaining = min(remaining, math.floor(left + 4 * math.ulp(left)))
+    remaining = max(1, remaining)
     metrics.inc_hit()
     return format_response(
         cfg,
