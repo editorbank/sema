@@ -20,7 +20,7 @@ HEADERS = {"X-Api-Key": KEY}
 
 
 @asynccontextmanager
-async def start_app(over=None, clock=None):
+async def start_app(over=None, clock=lambda: 1000.0):
     cfg = load_config({
         "SEMA_API_KEY": KEY,
         "SEMA_CREATE_INPUT": "header",
@@ -32,8 +32,7 @@ async def start_app(over=None, clock=None):
         **(over or {}),
     })
     app = make_app(cfg)
-    if clock is not None:
-        app["clock"] = clock
+    app["clock"] = clock
     async with TestClient(TestServer(app)) as client:
         yield client
 
@@ -230,6 +229,14 @@ async def test_ttl_extension_and_limit():
         r = await c.get("/verify", headers={**HEADERS, "X-Session": sid})
         assert r.status == 401
         assert "sema_sessions_active 0" in await (await c.get("/metrics")).text()
+
+
+async def test_verify_ttl_not_reduced_by_float_rounding():
+    async with start_app(clock=lambda: 724.004) as c:
+        data = await create_session(c)
+        r = await c.get("/verify", headers={**HEADERS, "X-Session": data["X-Session"]})
+        assert r.status == 200
+        assert (await r.json())["X-Ttl"] == 300
 
 
 @pytest.mark.parametrize("output, expect_cookie, expect_body, expect_headers", [

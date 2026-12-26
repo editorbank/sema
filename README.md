@@ -1,6 +1,6 @@
 # SeMa — MVP
 
-Сервис управления сессиями по ТЗ версии 0.3 (`doc/sema_tz_v0.3.md`). Хранилище —
+Сервис управления сессиями по ТЗ версии 0.4 (`doc/sema_tz_v0.4.md`). Хранилище —
 `collections.OrderedDict` (LRU) + `heapq` (очистка истёкших в `put`), как согласовано.
 
 ## Запуск
@@ -43,3 +43,4 @@ verify INPUT=cookie/OUTPUT=cookie_and_header, forget INPUT=cookie/OUTPUT=cookie)
     app/storage/base.py    интерфейс хранилища
     app/storage/memory.py  TTL+LRU (OrderedDict + heapq)
     app/handlers/          create, verify, forget, health, metrics
+    doc/changelog.md       история версий
