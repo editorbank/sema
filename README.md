@@ -1,7 +1,7 @@
-# SeMa — MVP
+# SeMa — (Se)ssions (Ma)nager
 
-Сервис управления сессиями по ТЗ версии 0.4 (`doc/sema_tz_v0.4.md`). Хранилище —
-`collections.OrderedDict` (LRU) + `heapq` (очистка истёкших в `put`), как согласовано.
+Сервис управления сессиями (MVP) по ТЗ версии 1.0 (`doc/sema_tz_v1.0.md`). Хранилище —
+`collections.OrderedDict` (LRU) + `heapq` (очистка истёкших в `put`).
 
 ## Запуск
 
@@ -21,6 +21,10 @@ verify INPUT=cookie/OUTPUT=cookie_and_header, forget INPUT=cookie/OUTPUT=cookie)
 Для ручной проверки в формате JSON:
 
     SEMA_VERIFY_OUTPUT=body_json ...
+
+Один путь можно использовать для разных операций с разными методами, например:
+`POST /session` (create), `PUT /session` (verify), `DELETE /session` (forget) — при
+условии, что пары `(метод, путь)` не повторяются.
 
 ## Конфигурация
 

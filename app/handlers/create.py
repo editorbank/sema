@@ -1,4 +1,4 @@
-"""Эндпоинт create (ТЗ 0.3)."""
+"""Эндпоинт create (ТЗ 1.0)."""
 from __future__ import annotations
 
 import secrets

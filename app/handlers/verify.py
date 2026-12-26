@@ -1,4 +1,4 @@
-"""Эндпоинт verify (ТЗ 0.3)."""
+"""Эндпоинт verify (ТЗ 1.0)."""
 from __future__ import annotations
 
 import math
